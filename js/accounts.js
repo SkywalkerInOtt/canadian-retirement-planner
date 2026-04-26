@@ -1,0 +1,225 @@
+/**
+ * Account Logic — RRSP, TFSA, Non-Registered, RRIF
+ * Handles contributions, growth, withdrawals, and tax treatment.
+ */
+
+import { getRRIFMinPercent, RRSP_RRIF_CONVERSION_AGE } from './constants.js';
+
+/**
+ * Project RRSP account growth for one year.
+ * @param {number} balance — Current RRSP balance
+ * @param {number} contribution — Annual contribution
+ * @param {number} withdrawal — Amount withdrawn (if any)
+ * @param {number} returnRate — Nominal annual return
+ * @returns {object} { newBalance, growth, contribution, withdrawal }
+ */
+export function projectRRSP(balance, contribution, withdrawal, returnRate) {
+  // Apply growth to starting balance
+  const growth = balance * returnRate;
+  const newBalance = Math.max(0, balance + growth + contribution - withdrawal);
+  return {
+    newBalance: Math.round(newBalance * 100) / 100,
+    growth: Math.round(growth * 100) / 100,
+    contribution,
+    withdrawal,
+  };
+}
+
+/**
+ * Project RRIF account for one year.
+ * Enforces minimum withdrawal requirements.
+ * @param {number} balance — RRIF balance at Jan 1
+ * @param {number} age — Account holder's age at Jan 1
+ * @param {number} spouseAge — Spouse's age (if using for min calc)
+ * @param {boolean} useSpouseAge — Whether to use younger spouse's age
+ * @param {number} desiredWithdrawal — How much the person wants to withdraw
+ * @param {number} returnRate — Nominal annual return
+ * @returns {object} { newBalance, growth, withdrawal, minimumWithdrawal }
+ */
+export function projectRRIF(balance, age, spouseAge, useSpouseAge, desiredWithdrawal, returnRate) {
+  // Calculate minimum withdrawal
+  const ageForCalc = useSpouseAge ? Math.min(age, spouseAge) : age;
+  const minPercent = getRRIFMinPercent(ageForCalc);
+  const minimumWithdrawal = Math.round(balance * minPercent * 100) / 100;
+
+  // Actual withdrawal is at least the minimum
+  const withdrawal = Math.max(minimumWithdrawal, desiredWithdrawal || 0);
+
+  // Can't withdraw more than what's there
+  const actualWithdrawal = Math.min(withdrawal, balance);
+
+  // Apply growth to remaining balance after withdrawal
+  const afterWithdrawal = balance - actualWithdrawal;
+  const growth = afterWithdrawal * returnRate;
+  const newBalance = Math.max(0, afterWithdrawal + growth);
+
+  return {
+    newBalance: Math.round(newBalance * 100) / 100,
+    growth: Math.round(growth * 100) / 100,
+    withdrawal: Math.round(actualWithdrawal * 100) / 100,
+    minimumWithdrawal,
+  };
+}
+
+/**
+ * Convert RRSP to RRIF.
+ * This happens in the year the account holder turns 71.
+ * @param {number} rrspBalance — RRSP balance at conversion
+ * @returns {object} { rrifBalance }
+ */
+export function convertRRSPtoRRIF(rrspBalance) {
+  return { rrifBalance: rrspBalance };
+}
+
+/**
+ * Calculate if RRSP needs to convert to RRIF this year.
+ */
+export function shouldConvertToRRIF(age) {
+  return age >= RRSP_RRIF_CONVERSION_AGE;
+}
+
+/**
+ * Project TFSA account growth for one year.
+ * @param {number} balance — Current TFSA balance
+ * @param {number} contribution — Annual contribution
+ * @param {number} withdrawal — Amount withdrawn
+ * @param {number} returnRate — Nominal annual return
+ * @returns {object} { newBalance, growth, contribution, withdrawal }
+ */
+export function projectTFSA(balance, contribution, withdrawal, returnRate) {
+  const growth = balance * returnRate;
+  const newBalance = Math.max(0, balance + growth + contribution - withdrawal);
+  return {
+    newBalance: Math.round(newBalance * 100) / 100,
+    growth: Math.round(growth * 100) / 100,
+    contribution,
+    withdrawal,
+  };
+}
+
+/**
+ * Project non-registered account for one year.
+ * Tracks adjusted cost base (ACB) for capital gains calculation.
+ * @param {number} balance — Current market value
+ * @param {number} acb — Adjusted cost base
+ * @param {number} contribution — New contributions
+ * @param {number} withdrawal — Amount withdrawn
+ * @param {number} returnRate — Nominal annual return
+ * @param {object} incomeAllocation — { interestPct, eligibleDivPct, nonEligibleDivPct, capitalGainsPct }
+ *   These define what % of the *return* comes from each type. Must sum to 1.
+ * @returns {object} { newBalance, newACB, growth, withdrawal, taxableIncome }
+ */
+export function projectNonRegistered(balance, acb, contribution, withdrawal, returnRate, incomeAllocation = {}) {
+  const {
+    interestPct = 0.30,
+    eligibleDivPct = 0.30,
+    nonEligibleDivPct = 0.10,
+    capitalGainsPct = 0.30,
+  } = incomeAllocation;
+
+  const totalReturn = balance * returnRate;
+
+  // Income by type (annual distributions/realized)
+  const interestIncome = totalReturn * interestPct;
+  const eligibleDividendIncome = totalReturn * eligibleDivPct;
+  const nonEligibleDividendIncome = totalReturn * nonEligibleDivPct;
+  const capitalGainsRealized = totalReturn * capitalGainsPct;
+
+  // Account growth: dividends/interest are paid out (reduce balance growth),
+  // capital gains are assumed reinvested (increase ACB)
+  // For simplicity: all returns increase/decrease balance
+  const newBalance = Math.max(0, balance + totalReturn + contribution - withdrawal);
+
+  // ACB tracking
+  let newACB = acb + contribution;
+  if (withdrawal > 0) {
+    // Proportional ACB reduction on withdrawal
+    const withdrawalRatio = Math.min(1, withdrawal / Math.max(1, balance + totalReturn));
+    const acbReduction = newACB * withdrawalRatio;
+    newACB -= acbReduction;
+
+    // Capital gain on withdrawal
+    const gainOnWithdrawal = withdrawal - acbReduction;
+    // This gain is already included in the taxable income tracking
+  }
+
+  return {
+    newBalance: Math.round(newBalance * 100) / 100,
+    newACB: Math.round(Math.max(0, newACB) * 100) / 100,
+    growth: Math.round(totalReturn * 100) / 100,
+    withdrawal: Math.round(withdrawal * 100) / 100,
+    taxableIncome: {
+      interest: Math.round(interestIncome * 100) / 100,
+      eligibleDividends: Math.round(eligibleDividendIncome * 100) / 100,
+      nonEligibleDividends: Math.round(nonEligibleDividendIncome * 100) / 100,
+      capitalGains: Math.round(capitalGainsRealized * 100) / 100,
+    },
+  };
+}
+
+/**
+ * Determine optimal withdrawal order for retirement.
+ * General strategy: Non-registered first, then RRIF/RRSP, then TFSA last.
+ * TFSA is most tax-efficient to withdraw last.
+ *
+ * @param {number} amountNeeded — After-tax income needed
+ * @param {object} balances — { rrsp, rrif, tfsa, nonReg }
+ * @param {number} otherIncome — CPP + OAS + pension + rental (pre-tax)
+ * @param {number} province
+ * @param {number} age
+ * @returns {object} Recommended withdrawals from each account
+ */
+export function suggestWithdrawalOrder(amountNeeded, balances, otherIncome, rrifMinWithdrawal = 0) {
+  const withdrawals = {
+    rrif: 0,
+    rrsp: 0,
+    tfsa: 0,
+    nonReg: 0,
+  };
+
+  let remaining = amountNeeded;
+
+  // 1. RRIF minimum is mandatory
+  if (rrifMinWithdrawal > 0) {
+    withdrawals.rrif = Math.min(rrifMinWithdrawal, balances.rrif);
+    remaining -= withdrawals.rrif;
+  }
+
+  if (remaining <= 0) return withdrawals;
+
+  // 2. Non-registered (taxed but at favorable rates if capital gains/dividends)
+  if (balances.nonReg > 0) {
+    const nonRegWithdrawal = Math.min(remaining, balances.nonReg);
+    withdrawals.nonReg = nonRegWithdrawal;
+    remaining -= nonRegWithdrawal;
+  }
+
+  if (remaining <= 0) return withdrawals;
+
+  // 3. Additional RRIF/RRSP (fully taxable)
+  const rrifAvailable = balances.rrif - withdrawals.rrif;
+  if (rrifAvailable > 0) {
+    const rrifExtra = Math.min(remaining, rrifAvailable);
+    withdrawals.rrif += rrifExtra;
+    remaining -= rrifExtra;
+  }
+
+  if (remaining <= 0) return withdrawals;
+
+  if (balances.rrsp > 0) {
+    const rrspWithdrawal = Math.min(remaining, balances.rrsp);
+    withdrawals.rrsp = rrspWithdrawal;
+    remaining -= rrspWithdrawal;
+  }
+
+  if (remaining <= 0) return withdrawals;
+
+  // 4. TFSA (last resort, completely tax-free)
+  if (balances.tfsa > 0) {
+    const tfsaWithdrawal = Math.min(remaining, balances.tfsa);
+    withdrawals.tfsa = tfsaWithdrawal;
+    remaining -= tfsaWithdrawal;
+  }
+
+  return withdrawals;
+}

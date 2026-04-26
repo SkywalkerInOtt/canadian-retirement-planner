@@ -1,0 +1,646 @@
+/**
+ * Main Application Controller
+ * Handles tab navigation, form binding, UI updates, and orchestration.
+ */
+
+import {
+  getEmptyPlan, getEmptyRentalProperty, getEmptyOtherIncome,
+  exportToJSON, importFromJSON, validatePlanData,
+} from './dataManager.js';
+import { PROVINCE_LIST, DEFAULTS } from './constants.js';
+import { runProjection } from './retirementEngine.js';
+import { compareCPPStartAges, compareOASStartAges, calculateCPPBreakeven } from './cppOas.js';
+import { renderAllCharts, destroyAllCharts } from './charts.js';
+
+// ─── App State ────────────────────────────────────────────────────────────────
+let planData = getEmptyPlan();
+let projectionResults = null;
+
+// ─── Initialize ───────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  initTabs();
+  initProvinceDropdowns();
+  bindFormEvents();
+  bindSaveLoadEvents();
+  bindRentalPropertyEvents();
+  bindOtherIncomeEvents();
+  populateFormFromData();
+  showToast('Welcome! Enter your information and click "Run Projection" to see results.', 'info');
+});
+
+// ─── Tab Navigation ───────────────────────────────────────────────────────────
+function initTabs() {
+  const tabButtons = document.querySelectorAll('.tab-btn');
+  const tabPanels = document.querySelectorAll('.tab-panel');
+
+  tabButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const targetTab = btn.dataset.tab;
+
+      // Update active states
+      tabButtons.forEach(b => b.classList.remove('active'));
+      tabPanels.forEach(p => p.classList.remove('active'));
+
+      btn.classList.add('active');
+      document.getElementById(`tab-${targetTab}`)?.classList.add('active');
+
+      // If switching to results, run projection
+      if (targetTab === 'results') {
+        runAndRenderProjection();
+      }
+    });
+  });
+}
+
+// ─── Province Dropdowns ───────────────────────────────────────────────────────
+function initProvinceDropdowns() {
+  const selects = document.querySelectorAll('.province-select');
+  selects.forEach(select => {
+    select.innerHTML = PROVINCE_LIST.map(p =>
+      `<option value="${p.code}" ${p.code === DEFAULTS.province ? 'selected' : ''}>${p.name}</option>`
+    ).join('');
+  });
+}
+
+// ─── Form Binding ─────────────────────────────────────────────────────────────
+function bindFormEvents() {
+  // Auto-save on any input change
+  document.querySelectorAll('input, select, textarea').forEach(el => {
+    el.addEventListener('change', () => {
+      collectFormData();
+    });
+    // Also on input for sliders
+    if (el.type === 'range') {
+      el.addEventListener('input', () => {
+        updateSliderDisplay(el);
+        collectFormData();
+      });
+    }
+  });
+
+  // Run projection button
+  document.getElementById('btn-run-projection')?.addEventListener('click', () => {
+    // Switch to results tab
+    document.querySelector('[data-tab="results"]')?.click();
+  });
+}
+
+function updateSliderDisplay(slider) {
+  const display = slider.parentElement?.querySelector('.slider-value');
+  if (display) {
+    display.textContent = slider.value;
+  }
+}
+
+// ─── Save / Load Events ──────────────────────────────────────────────────────
+function bindSaveLoadEvents() {
+  // Save button
+  document.getElementById('btn-save')?.addEventListener('click', () => {
+    collectFormData();
+    const name = planData.person1?.name || 'retirement';
+    exportToJSON(planData, `${name.replace(/\s+/g, '_')}_plan.json`);
+    showToast('Plan saved! Check your downloads.', 'success');
+  });
+
+  // Load button
+  document.getElementById('btn-load')?.addEventListener('click', () => {
+    document.getElementById('file-input')?.click();
+  });
+
+  // File input change
+  document.getElementById('file-input')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const result = await importFromJSON(file);
+    if (result.error) {
+      showToast(`Error: ${result.error}`, 'error');
+      return;
+    }
+
+    planData = result.data;
+    populateFormFromData();
+
+    if (result.migrated) {
+      const versions = result.migrations.map(m => `${m.from} → ${m.to}`).join(', ');
+      showToast(`Data migrated from older format (${versions}). Please review your settings.`, 'warning');
+    } else {
+      showToast('Plan loaded successfully!', 'success');
+    }
+
+    // Reset file input
+    e.target.value = '';
+  });
+
+  // New plan button
+  document.getElementById('btn-new')?.addEventListener('click', () => {
+    if (confirm('Start a new plan? This will clear all current data.')) {
+      planData = getEmptyPlan();
+      populateFormFromData();
+      destroyAllCharts();
+      projectionResults = null;
+      document.getElementById('results-summary')?.classList.add('hidden');
+      document.getElementById('results-table-body')?.replaceChildren();
+      showToast('New plan created.', 'info');
+    }
+  });
+
+  // Drag and drop
+  const dropZone = document.getElementById('drop-zone');
+  if (dropZone) {
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('drag-over');
+    });
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.classList.remove('drag-over');
+    });
+    dropZone.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-over');
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) return;
+
+      const result = await importFromJSON(file);
+      if (result.error) {
+        showToast(`Error: ${result.error}`, 'error');
+        return;
+      }
+      planData = result.data;
+      populateFormFromData();
+      showToast('Plan loaded from dropped file!', 'success');
+    });
+  }
+}
+
+// ─── Collect Form Data ────────────────────────────────────────────────────────
+function collectFormData() {
+  // Settings
+  planData.settings.province = getVal('settings-province');
+  planData.settings.inflationRate = getNum('settings-inflation');
+  planData.settings.projectionEndAge = getNum('settings-end-age');
+  planData.settings.targetRetirementSpending = getNum('settings-target-spending');
+  planData.settings.rentIncreaseRate = getNum('settings-rent-increase');
+  planData.settings.propertyAppreciationRate = getNum('settings-property-appreciation');
+  planData.settings.pensionSplitting.enabled = getChecked('settings-pension-splitting');
+  planData.settings.pensionSplitting.percent = getNum('settings-split-percent') / 100;
+
+  // Person 1
+  collectPersonData('p1', planData.person1);
+  // Person 2
+  collectPersonData('p2', planData.person2);
+
+  // Rental properties — collected via collectRentalProperties
+  collectRentalProperties();
+
+  // Other income
+  collectOtherIncome();
+}
+
+function collectPersonData(prefix, person) {
+  person.name = getVal(`${prefix}-name`);
+  person.dateOfBirth = getVal(`${prefix}-dob`);
+  person.retirementAge = getNum(`${prefix}-retirement-age`);
+  person.employmentIncome = getNum(`${prefix}-employment-income`);
+  person.wageGrowthRate = getNum(`${prefix}-wage-growth`);
+
+  person.rrspBalance = getNum(`${prefix}-rrsp-balance`);
+  person.rrspAnnualContribution = getNum(`${prefix}-rrsp-contribution`);
+  person.rrspReturnRate = getNum(`${prefix}-rrsp-return`);
+  person.spousalRRSPBalance = getNum(`${prefix}-spousal-rrsp-balance`);
+
+  person.tfsaBalance = getNum(`${prefix}-tfsa-balance`);
+  person.tfsaAnnualContribution = getNum(`${prefix}-tfsa-contribution`);
+  person.tfsaReturnRate = getNum(`${prefix}-tfsa-return`);
+
+  person.nonRegBalance = getNum(`${prefix}-nonreg-balance`);
+  person.nonRegACB = getNum(`${prefix}-nonreg-acb`);
+  person.nonRegAnnualContribution = getNum(`${prefix}-nonreg-contribution`);
+  person.nonRegReturnRate = getNum(`${prefix}-nonreg-return`);
+  person.nonRegAllocation = {
+    interestPct: getNum(`${prefix}-nonreg-interest-pct`) / 100,
+    eligibleDivPct: getNum(`${prefix}-nonreg-eligible-div-pct`) / 100,
+    nonEligibleDivPct: getNum(`${prefix}-nonreg-noneligible-div-pct`) / 100,
+    capitalGainsPct: getNum(`${prefix}-nonreg-capgains-pct`) / 100,
+  };
+
+  person.cppStartAge = getNum(`${prefix}-cpp-start-age`);
+  person.cppPercentOfMax = getNum(`${prefix}-cpp-percent-max`);
+  person.oasStartAge = getNum(`${prefix}-oas-start-age`);
+  person.oasYearsInCanada = getNum(`${prefix}-oas-years-canada`);
+  person.useSpouseAgeForRRIF = getChecked(`${prefix}-use-spouse-age-rrif`);
+}
+
+// ─── Populate Form From Data ──────────────────────────────────────────────────
+function populateFormFromData() {
+  // Settings
+  setVal('settings-province', planData.settings.province);
+  setNum('settings-inflation', planData.settings.inflationRate);
+  setNum('settings-end-age', planData.settings.projectionEndAge);
+  setNum('settings-target-spending', planData.settings.targetRetirementSpending);
+  setNum('settings-rent-increase', planData.settings.rentIncreaseRate);
+  setNum('settings-property-appreciation', planData.settings.propertyAppreciationRate);
+  setChecked('settings-pension-splitting', planData.settings.pensionSplitting?.enabled);
+  setNum('settings-split-percent', (planData.settings.pensionSplitting?.percent || 0.5) * 100);
+
+  // Person 1
+  populatePersonForm('p1', planData.person1);
+  // Person 2
+  populatePersonForm('p2', planData.person2);
+
+  // Rental properties
+  renderRentalProperties();
+
+  // Other income
+  renderOtherIncome();
+
+  // Update all slider displays
+  document.querySelectorAll('input[type="range"]').forEach(updateSliderDisplay);
+}
+
+function populatePersonForm(prefix, person) {
+  setVal(`${prefix}-name`, person.name);
+  setVal(`${prefix}-dob`, person.dateOfBirth);
+  setNum(`${prefix}-retirement-age`, person.retirementAge);
+  setNum(`${prefix}-employment-income`, person.employmentIncome);
+  setNum(`${prefix}-wage-growth`, person.wageGrowthRate);
+
+  setNum(`${prefix}-rrsp-balance`, person.rrspBalance);
+  setNum(`${prefix}-rrsp-contribution`, person.rrspAnnualContribution);
+  setNum(`${prefix}-rrsp-return`, person.rrspReturnRate);
+  setNum(`${prefix}-spousal-rrsp-balance`, person.spousalRRSPBalance);
+
+  setNum(`${prefix}-tfsa-balance`, person.tfsaBalance);
+  setNum(`${prefix}-tfsa-contribution`, person.tfsaAnnualContribution);
+  setNum(`${prefix}-tfsa-return`, person.tfsaReturnRate);
+
+  setNum(`${prefix}-nonreg-balance`, person.nonRegBalance);
+  setNum(`${prefix}-nonreg-acb`, person.nonRegACB);
+  setNum(`${prefix}-nonreg-contribution`, person.nonRegAnnualContribution);
+  setNum(`${prefix}-nonreg-return`, person.nonRegReturnRate);
+  setNum(`${prefix}-nonreg-interest-pct`, (person.nonRegAllocation?.interestPct || 0.3) * 100);
+  setNum(`${prefix}-nonreg-eligible-div-pct`, (person.nonRegAllocation?.eligibleDivPct || 0.3) * 100);
+  setNum(`${prefix}-nonreg-noneligible-div-pct`, (person.nonRegAllocation?.nonEligibleDivPct || 0.1) * 100);
+  setNum(`${prefix}-nonreg-capgains-pct`, (person.nonRegAllocation?.capitalGainsPct || 0.3) * 100);
+
+  setNum(`${prefix}-cpp-start-age`, person.cppStartAge);
+  setNum(`${prefix}-cpp-percent-max`, person.cppPercentOfMax);
+  setNum(`${prefix}-oas-start-age`, person.oasStartAge);
+  setNum(`${prefix}-oas-years-canada`, person.oasYearsInCanada);
+  setChecked(`${prefix}-use-spouse-age-rrif`, person.useSpouseAgeForRRIF);
+}
+
+// ─── Rental Properties ────────────────────────────────────────────────────────
+function bindRentalPropertyEvents() {
+  document.getElementById('btn-add-rental')?.addEventListener('click', () => {
+    planData.rentalProperties.push(getEmptyRentalProperty());
+    renderRentalProperties();
+  });
+}
+
+function renderRentalProperties() {
+  const container = document.getElementById('rental-properties-container');
+  if (!container) return;
+
+  container.innerHTML = '';
+
+  planData.rentalProperties.forEach((prop, index) => {
+    const card = document.createElement('div');
+    card.className = 'rental-card glass-card';
+    card.innerHTML = `
+      <div class="rental-card-header">
+        <h4>Property ${index + 1}</h4>
+        <button class="btn-icon btn-remove" data-index="${index}" title="Remove property">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label>Property Name</label>
+          <input type="text" class="rental-field" data-index="${index}" data-field="name" value="${prop.name || ''}" />
+        </div>
+        <div class="form-group">
+          <label>Annual Gross Rent ($)</label>
+          <input type="number" class="rental-field" data-index="${index}" data-field="grossAnnualRent" value="${prop.grossAnnualRent || 0}" />
+        </div>
+        <div class="form-group">
+          <label>Property Value ($)</label>
+          <input type="number" class="rental-field" data-index="${index}" data-field="propertyValue" value="${prop.propertyValue || 0}" />
+        </div>
+        <div class="form-group">
+          <label>Mortgage Balance ($)</label>
+          <input type="number" class="rental-field" data-index="${index}" data-field="mortgageBalance" value="${prop.mortgageBalance || 0}" />
+        </div>
+        <div class="form-group">
+          <label>Mortgage Rate (%)</label>
+          <input type="number" class="rental-field" data-index="${index}" data-field="mortgageRate" value="${((prop.mortgageRate || 0.05) * 100).toFixed(2)}" step="0.01" />
+        </div>
+        <div class="form-group">
+          <label>Annual Mortgage Payment ($)</label>
+          <input type="number" class="rental-field" data-index="${index}" data-field="mortgagePaymentAnnual" value="${prop.mortgagePaymentAnnual || 0}" />
+        </div>
+      </div>
+      <h5 class="section-subtitle">Annual Expenses</h5>
+      <div class="form-grid-3">
+        <div class="form-group">
+          <label>Property Tax ($)</label>
+          <input type="number" class="rental-expense-field" data-index="${index}" data-expense="propertyTax" value="${prop.expenses?.propertyTax || 0}" />
+        </div>
+        <div class="form-group">
+          <label>Insurance ($)</label>
+          <input type="number" class="rental-expense-field" data-index="${index}" data-expense="insurance" value="${prop.expenses?.insurance || 0}" />
+        </div>
+        <div class="form-group">
+          <label>Repairs & Maint. ($)</label>
+          <input type="number" class="rental-expense-field" data-index="${index}" data-expense="repairs" value="${prop.expenses?.repairs || 0}" />
+        </div>
+        <div class="form-group">
+          <label>Management ($)</label>
+          <input type="number" class="rental-expense-field" data-index="${index}" data-expense="management" value="${prop.expenses?.management || 0}" />
+        </div>
+        <div class="form-group">
+          <label>Mortgage Interest ($)</label>
+          <input type="number" class="rental-expense-field" data-index="${index}" data-expense="mortgageInterest" value="${prop.expenses?.mortgageInterest || 0}" />
+        </div>
+        <div class="form-group">
+          <label>Utilities ($)</label>
+          <input type="number" class="rental-expense-field" data-index="${index}" data-expense="utilities" value="${prop.expenses?.utilities || 0}" />
+        </div>
+        <div class="form-group">
+          <label>Other ($)</label>
+          <input type="number" class="rental-expense-field" data-index="${index}" data-expense="other" value="${prop.expenses?.other || 0}" />
+        </div>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+
+  // Bind remove buttons
+  container.querySelectorAll('.btn-remove').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = parseInt(btn.dataset.index);
+      planData.rentalProperties.splice(idx, 1);
+      renderRentalProperties();
+    });
+  });
+
+  // Bind change events on rental fields
+  container.querySelectorAll('.rental-field, .rental-expense-field').forEach(el => {
+    el.addEventListener('change', () => collectRentalProperties());
+  });
+}
+
+function collectRentalProperties() {
+  document.querySelectorAll('.rental-field').forEach(el => {
+    const idx = parseInt(el.dataset.index);
+    const field = el.dataset.field;
+    if (planData.rentalProperties[idx]) {
+      if (field === 'name') {
+        planData.rentalProperties[idx][field] = el.value;
+      } else if (field === 'mortgageRate') {
+        planData.rentalProperties[idx][field] = parseFloat(el.value) / 100 || 0;
+      } else {
+        planData.rentalProperties[idx][field] = parseFloat(el.value) || 0;
+      }
+    }
+  });
+
+  document.querySelectorAll('.rental-expense-field').forEach(el => {
+    const idx = parseInt(el.dataset.index);
+    const expense = el.dataset.expense;
+    if (planData.rentalProperties[idx]?.expenses) {
+      planData.rentalProperties[idx].expenses[expense] = parseFloat(el.value) || 0;
+    }
+  });
+}
+
+// ─── Other Income ─────────────────────────────────────────────────────────────
+function bindOtherIncomeEvents() {
+  document.getElementById('btn-add-other-income')?.addEventListener('click', () => {
+    planData.otherIncome.push(getEmptyOtherIncome());
+    renderOtherIncome();
+  });
+}
+
+function renderOtherIncome() {
+  const container = document.getElementById('other-income-container');
+  if (!container) return;
+
+  container.innerHTML = '';
+
+  planData.otherIncome.forEach((item, index) => {
+    const card = document.createElement('div');
+    card.className = 'other-income-card glass-card';
+    card.innerHTML = `
+      <div class="rental-card-header">
+        <h4>Income Source ${index + 1}</h4>
+        <button class="btn-icon btn-remove-income" data-index="${index}" title="Remove">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label>Description</label>
+          <input type="text" class="other-income-field" data-index="${index}" data-field="name" value="${item.name || ''}" />
+        </div>
+        <div class="form-group">
+          <label>Annual Amount ($)</label>
+          <input type="number" class="other-income-field" data-index="${index}" data-field="annualAmount" value="${item.annualAmount || 0}" />
+        </div>
+        <div class="form-group">
+          <label>Start Year</label>
+          <input type="number" class="other-income-field" data-index="${index}" data-field="startYear" value="${item.startYear || new Date().getFullYear()}" />
+        </div>
+        <div class="form-group">
+          <label>End Year</label>
+          <input type="number" class="other-income-field" data-index="${index}" data-field="endYear" value="${item.endYear || new Date().getFullYear() + 10}" />
+        </div>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+
+  // Bind remove buttons
+  container.querySelectorAll('.btn-remove-income').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = parseInt(btn.dataset.index);
+      planData.otherIncome.splice(idx, 1);
+      renderOtherIncome();
+    });
+  });
+
+  container.querySelectorAll('.other-income-field').forEach(el => {
+    el.addEventListener('change', () => collectOtherIncome());
+  });
+}
+
+function collectOtherIncome() {
+  document.querySelectorAll('.other-income-field').forEach(el => {
+    const idx = parseInt(el.dataset.index);
+    const field = el.dataset.field;
+    if (planData.otherIncome[idx]) {
+      if (field === 'name') {
+        planData.otherIncome[idx][field] = el.value;
+      } else {
+        planData.otherIncome[idx][field] = parseFloat(el.value) || 0;
+      }
+    }
+  });
+}
+
+// ─── Run Projection ───────────────────────────────────────────────────────────
+function runAndRenderProjection() {
+  collectFormData();
+
+  // Validate
+  const errors = validatePlanData(planData);
+  if (errors.length > 0) {
+    showToast(`Please fix: ${errors.join('; ')}`, 'error');
+    return;
+  }
+
+  if (!planData.person1.dateOfBirth) {
+    showToast('Please enter Person 1\'s date of birth before running projection.', 'warning');
+    return;
+  }
+
+  try {
+    projectionResults = runProjection(planData);
+    renderResults(projectionResults);
+    showToast('Projection updated!', 'success');
+  } catch (err) {
+    console.error('Projection error:', err);
+    showToast(`Projection error: ${err.message}`, 'error');
+  }
+}
+
+// ─── Render Results ───────────────────────────────────────────────────────────
+function renderResults(results) {
+  const { yearByYear, summary } = results;
+
+  // Summary cards
+  document.getElementById('results-summary')?.classList.remove('hidden');
+  document.getElementById('results-empty')?.classList.add('hidden');
+
+  setTextContent('summary-retirement-age', summary.retirementAge);
+  setTextContent('summary-net-worth-retirement', formatCurrency(summary.netWorthAtRetirement));
+  setTextContent('summary-peak-net-worth', formatCurrency(summary.peakNetWorth));
+  setTextContent('summary-money-lasts', summary.moneyLastsUntilAge > 100 ? '100+' : summary.moneyLastsUntilAge);
+  setTextContent('summary-avg-income', formatCurrency(summary.averageAfterTaxInRetirement));
+
+  // Status indicator
+  const statusEl = document.getElementById('summary-status');
+  if (statusEl) {
+    if (summary.moneyLastsUntilAge > summary.retirementAge + 30) {
+      statusEl.textContent = '✅ On Track';
+      statusEl.className = 'status-badge status-good';
+    } else if (summary.moneyLastsUntilAge > summary.retirementAge + 20) {
+      statusEl.textContent = '⚠️ Monitor';
+      statusEl.className = 'status-badge status-warning';
+    } else {
+      statusEl.textContent = '🚨 At Risk';
+      statusEl.className = 'status-badge status-danger';
+    }
+  }
+
+  // Charts
+  renderAllCharts(yearByYear, summary);
+
+  // Year-by-year table
+  renderYearByYearTable(yearByYear);
+}
+
+function renderYearByYearTable(yearByYear) {
+  const tbody = document.getElementById('results-table-body');
+  if (!tbody) return;
+
+  tbody.innerHTML = '';
+
+  yearByYear.forEach(row => {
+    const tr = document.createElement('tr');
+    const isRetired = row.person1Retired;
+    if (isRetired) tr.classList.add('retired-row');
+
+    const deficit = row.surplus < 0;
+    if (deficit) tr.classList.add('deficit-row');
+
+    tr.innerHTML = `
+      <td>${row.year}</td>
+      <td>${row.person1Age}${row.person2Age ? ' / ' + row.person2Age : ''}</td>
+      <td class="currency">${formatCurrency(row.person1Employment + row.person2Employment)}</td>
+      <td class="currency">${formatCurrency(row.person1CPP + row.person2CPP)}</td>
+      <td class="currency">${formatCurrency(row.person1OAS + row.person2OAS)}</td>
+      <td class="currency">${formatCurrency(row.person1RRIFWithdrawal + row.person2RRIFWithdrawal + row.person1RRSPWithdrawal)}</td>
+      <td class="currency">${formatCurrency(row.person1TFSAWithdrawal + row.person2TFSAWithdrawal)}</td>
+      <td class="currency">${formatCurrency(row.rentalNetIncome)}</td>
+      <td class="currency">${formatCurrency(row.householdTax)}</td>
+      <td class="currency ${deficit ? 'text-danger' : ''}">${formatCurrency(row.householdAfterTaxIncome)}</td>
+      <td class="currency">${formatCurrency(row.totalNetWorth)}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+// ─── Utility Functions ────────────────────────────────────────────────────────
+function getVal(id) {
+  return document.getElementById(id)?.value || '';
+}
+function getNum(id) {
+  return parseFloat(document.getElementById(id)?.value) || 0;
+}
+function getChecked(id) {
+  return document.getElementById(id)?.checked || false;
+}
+function setVal(id, val) {
+  const el = document.getElementById(id);
+  if (el) el.value = val || '';
+}
+function setNum(id, val) {
+  const el = document.getElementById(id);
+  if (el) el.value = val ?? 0;
+}
+function setChecked(id, val) {
+  const el = document.getElementById(id);
+  if (el) el.checked = !!val;
+}
+function setTextContent(id, text) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = text;
+}
+
+function formatCurrency(amount) {
+  if (amount === undefined || amount === null || isNaN(amount)) return '$0';
+  return '$' + Math.round(amount).toLocaleString('en-CA');
+}
+
+// ─── Toast Notifications ──────────────────────────────────────────────────────
+function showToast(message, type = 'info') {
+  const container = document.getElementById('toast-container');
+  if (!container) return;
+
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+
+  const icons = {
+    success: '✓',
+    error: '✕',
+    warning: '⚠',
+    info: 'ℹ',
+  };
+
+  toast.innerHTML = `
+    <span class="toast-icon">${icons[type] || 'ℹ'}</span>
+    <span class="toast-message">${message}</span>
+  `;
+
+  container.appendChild(toast);
+
+  // Animate in
+  requestAnimationFrame(() => toast.classList.add('show'));
+
+  // Auto remove
+  setTimeout(() => {
+    toast.classList.remove('show');
+    setTimeout(() => toast.remove(), 300);
+  }, 4000);
+}

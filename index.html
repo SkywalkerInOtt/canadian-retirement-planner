@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Canadian Retirement Planner — RRSP, TFSA, CPP/OAS, Rental Income</title>
+  <meta name="description" content="Free, privacy-first Canadian retirement planner for families. Plan RRSP, TFSA, non-registered accounts, CPP/OAS, rental income, early and normal retirement. Data stays in your browser." />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+
+  <!-- Styles -->
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="toast-container"></div>
+  <input type="file" id="file-input" accept=".json" />
+
+  <div class="app-container">
+    <!-- ─── Top Bar ──────────────────────────────────────────────────────── -->
+    <header class="top-bar">
+      <div class="top-bar-left">
+        <div class="top-bar-logo">🍁</div>
+        <div>
+          <h1>Canadian Retirement Planner</h1>
+        </div>
+      </div>
+      <div class="top-bar-right">
+        <div class="privacy-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          Data stays in your browser
+        </div>
+        <button id="btn-new" class="btn" title="New Plan">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+          New
+        </button>
+        <button id="btn-load" class="btn" title="Load Plan">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Load
+        </button>
+        <button id="btn-save" class="btn btn-primary" title="Save Plan">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          Save
+        </button>
+      </div>
+    </header>
+
+    <!-- ─── Tab Navigation ───────────────────────────────────────────────── -->
+    <nav class="tab-navigation">
+      <button class="tab-btn active" data-tab="personal">👤 Personal</button>
+      <button class="tab-btn" data-tab="registered">🏦 Registered</button>
+      <button class="tab-btn" data-tab="nonregistered">📈 Non-Registered</button>
+      <button class="tab-btn" data-tab="government">🇨🇦 CPP/OAS</button>
+      <button class="tab-btn" data-tab="rental">🏠 Rental</button>
+      <button class="tab-btn" data-tab="strategy">⚙️ Strategy</button>
+      <button class="tab-btn" data-tab="results">📊 Results</button>
+    </nav>
+
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <!-- TAB 1: Personal Info                                               -->
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <div id="tab-personal" class="tab-panel active">
+      <div id="drop-zone" class="drop-zone">
+        <div class="drop-icon">📂</div>
+        <p>Drag & drop a saved plan (.json) here to load it</p>
+      </div>
+
+      <div class="person-columns">
+        <!-- Person 1 -->
+        <div class="person-column">
+          <div class="person-header">
+            <div class="person-avatar p1">P1</div>
+            <h3>Person 1 (You)</h3>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="p1-name">Name</label>
+              <input type="text" id="p1-name" placeholder="Your name" />
+            </div>
+            <div class="form-group">
+              <label for="p1-dob">Date of Birth</label>
+              <input type="date" id="p1-dob" />
+            </div>
+            <div class="form-group">
+              <label for="p1-retirement-age">Target Retirement Age</label>
+              <div class="slider-container">
+                <input type="range" id="p1-retirement-age" min="30" max="75" value="65" />
+                <span class="slider-value">65</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="p1-employment-income">Annual Employment Income ($)</label>
+              <input type="number" id="p1-employment-income" value="0" min="0" step="1000" />
+            </div>
+            <div class="form-group">
+              <label for="p1-wage-growth">Annual Wage Growth (%)</label>
+              <input type="number" id="p1-wage-growth" value="2" min="0" max="10" step="0.5" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Person 2 (Spouse) -->
+        <div class="person-column">
+          <div class="person-header">
+            <div class="person-avatar p2">P2</div>
+            <h3>Person 2 (Spouse)</h3>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="p2-name">Name</label>
+              <input type="text" id="p2-name" placeholder="Spouse's name (optional)" />
+            </div>
+            <div class="form-group">
+              <label for="p2-dob">Date of Birth</label>
+              <input type="date" id="p2-dob" />
+              <span class="help-text">Leave blank if no spouse</span>
+            </div>
+            <div class="form-group">
+              <label for="p2-retirement-age">Target Retirement Age</label>
+              <div class="slider-container">
+                <input type="range" id="p2-retirement-age" min="30" max="75" value="65" />
+                <span class="slider-value">65</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="p2-employment-income">Annual Employment Income ($)</label>
+              <input type="number" id="p2-employment-income" value="0" min="0" step="1000" />
+            </div>
+            <div class="form-group">
+              <label for="p2-wage-growth">Annual Wage Growth (%)</label>
+              <input type="number" id="p2-wage-growth" value="2" min="0" max="10" step="0.5" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <!-- TAB 2: Registered Accounts                                         -->
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <div id="tab-registered" class="tab-panel">
+      <div class="person-columns">
+        <!-- Person 1 Registered -->
+        <div class="person-column">
+          <div class="person-header">
+            <div class="person-avatar p1">P1</div>
+            <h3>Person 1 — Registered Accounts</h3>
+          </div>
+
+          <h5 class="section-subtitle">RRSP</h5>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="p1-rrsp-balance">Current RRSP Balance ($)</label>
+              <input type="number" id="p1-rrsp-balance" value="0" min="0" step="1000" />
+            </div>
+            <div class="form-group">
+              <label for="p1-rrsp-contribution">Annual RRSP Contribution ($)</label>
+              <input type="number" id="p1-rrsp-contribution" value="0" min="0" step="500" />
+            </div>
+            <div class="form-group">
+              <label for="p1-rrsp-return">Expected Return (%)</label>
+              <input type="number" id="p1-rrsp-return" value="6" min="0" max="15" step="0.5" />
+            </div>
+            <div class="form-group">
+              <label for="p1-spousal-rrsp-balance">Spousal RRSP Balance ($)</label>
+              <input type="number" id="p1-spousal-rrsp-balance" value="0" min="0" step="1000" />
+              <span class="help-text">RRSP you contribute to for your spouse</span>
+            </div>
+          </div>
+          <div class="checkbox-group">
+            <input type="checkbox" id="p1-use-spouse-age-rrif" />
+            <label for="p1-use-spouse-age-rrif">Use younger spouse's age for RRIF minimum withdrawal</label>
+          </div>
+
+          <h5 class="section-subtitle">TFSA</h5>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="p1-tfsa-balance">Current TFSA Balance ($)</label>
+              <input type="number" id="p1-tfsa-balance" value="0" min="0" step="1000" />
+            </div>
+            <div class="form-group">
+              <label for="p1-tfsa-contribution">Annual TFSA Contribution ($)</label>
+              <input type="number" id="p1-tfsa-contribution" value="0" min="0" step="500" />
+            </div>
+            <div class="form-group">
+              <label for="p1-tfsa-return">Expected Return (%)</label>
+              <input type="number" id="p1-tfsa-return" value="6" min="0" max="15" step="0.5" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Person 2 Registered -->
+        <div class="person-column">
+          <div class="person-header">
+            <div class="person-avatar p2">P2</div>
+            <h3>Person 2 — Registered Accounts</h3>
+          </div>
+
+          <h5 class="section-subtitle">RRSP</h5>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="p2-rrsp-balance">Current RRSP Balance ($)</label>
+              <input type="number" id="p2-rrsp-balance" value="0" min="0" step="1000" />
+            </div>
+            <div class="form-group">
+              <label for="p2-rrsp-contribution">Annual RRSP Contribution ($)</label>
+              <input type="number" id="p2-rrsp-contribution" value="0" min="0" step="500" />
+            </div>
+            <div class="form-group">
+              <label for="p2-rrsp-return">Expected Return (%)</label>
+              <input type="number" id="p2-rrsp-return" value="6" min="0" max="15" step="0.5" />
+            </div>
+            <div class="form-group">
+              <label for="p2-spousal-rrsp-balance">Spousal RRSP Balance ($)</label>
+              <input type="number" id="p2-spousal-rrsp-balance" value="0" min="0" step="1000" />
+            </div>
+          </div>
+          <div class="checkbox-group">
+            <input type="checkbox" id="p2-use-spouse-age-rrif" />
+            <label for="p2-use-spouse-age-rrif">Use younger spouse's age for RRIF minimum withdrawal</label>
+          </div>
+
+          <h5 class="section-subtitle">TFSA</h5>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="p2-tfsa-balance">Current TFSA Balance ($)</label>
+              <input type="number" id="p2-tfsa-balance" value="0" min="0" step="1000" />
+            </div>
+            <div class="form-group">
+              <label for="p2-tfsa-contribution">Annual TFSA Contribution ($)</label>
+              <input type="number" id="p2-tfsa-contribution" value="0" min="0" step="500" />
+            </div>
+            <div class="form-group">
+              <label for="p2-tfsa-return">Expected Return (%)</label>
+              <input type="number" id="p2-tfsa-return" value="6" min="0" max="15" step="0.5" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <!-- TAB 3: Non-Registered & Other Income                               -->
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <div id="tab-nonregistered" class="tab-panel">
+      <div class="person-columns">
+        <!-- Person 1 Non-Reg -->
+        <div class="person-column">
+          <div class="person-header">
+            <div class="person-avatar p1">P1</div>
+            <h3>Person 1 — Non-Registered</h3>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="p1-nonreg-balance">Current Balance ($)</label>
+              <input type="number" id="p1-nonreg-balance" value="0" min="0" step="1000" />
+            </div>
+            <div class="form-group">
+              <label for="p1-nonreg-acb">Adjusted Cost Base ($)</label>
+              <input type="number" id="p1-nonreg-acb" value="0" min="0" step="1000" />
+              <span class="help-text">Total amount invested (for capital gains)</span>
+            </div>
+            <div class="form-group">
+              <label for="p1-nonreg-contribution">Annual Contribution ($)</label>
+              <input type="number" id="p1-nonreg-contribution" value="0" min="0" step="500" />
+            </div>
+            <div class="form-group">
+              <label for="p1-nonreg-return">Expected Return (%)</label>
+              <input type="number" id="p1-nonreg-return" value="5" min="0" max="15" step="0.5" />
+            </div>
+          </div>
+          <h5 class="section-subtitle">Return Composition (%)</h5>
+          <p class="help-text" style="margin-bottom: 12px;">How your non-reg returns are generated (should sum to 100%)</p>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="p1-nonreg-interest-pct">Interest Income (%)</label>
+              <input type="number" id="p1-nonreg-interest-pct" value="30" min="0" max="100" step="5" />
+            </div>
+            <div class="form-group">
+              <label for="p1-nonreg-eligible-div-pct">Eligible Dividends (%)</label>
+              <input type="number" id="p1-nonreg-eligible-div-pct" value="30" min="0" max="100" step="5" />
+            </div>
+            <div class="form-group">
+              <label for="p1-nonreg-noneligible-div-pct">Non-Eligible Div. (%)</label>
+              <input type="number" id="p1-nonreg-noneligible-div-pct" value="10" min="0" max="100" step="5" />
+            </div>
+            <div class="form-group">
+              <label for="p1-nonreg-capgains-pct">Capital Gains (%)</label>
+              <input type="number" id="p1-nonreg-capgains-pct" value="30" min="0" max="100" step="5" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Person 2 Non-Reg -->
+        <div class="person-column">
+          <div class="person-header">
+            <div class="person-avatar p2">P2</div>
+            <h3>Person 2 — Non-Registered</h3>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="p2-nonreg-balance">Current Balance ($)</label>
+              <input type="number" id="p2-nonreg-balance" value="0" min="0" step="1000" />
+            </div>
+            <div class="form-group">
+              <label for="p2-nonreg-acb">Adjusted Cost Base ($)</label>
+              <input type="number" id="p2-nonreg-acb" value="0" min="0" step="1000" />
+            </div>
+            <div class="form-group">
+              <label for="p2-nonreg-contribution">Annual Contribution ($)</label>
+              <input type="number" id="p2-nonreg-contribution" value="0" min="0" step="500" />
+            </div>
+            <div class="form-group">
+              <label for="p2-nonreg-return">Expected Return (%)</label>
+              <input type="number" id="p2-nonreg-return" value="5" min="0" max="15" step="0.5" />
+            </div>
+          </div>
+          <h5 class="section-subtitle">Return Composition (%)</h5>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="p2-nonreg-interest-pct">Interest Income (%)</label>
+              <input type="number" id="p2-nonreg-interest-pct" value="30" min="0" max="100" step="5" />
+            </div>
+            <div class="form-group">
+              <label for="p2-nonreg-eligible-div-pct">Eligible Dividends (%)</label>
+              <input type="number" id="p2-nonreg-eligible-div-pct" value="30" min="0" max="100" step="5" />
+            </div>
+            <div class="form-group">
+              <label for="p2-nonreg-noneligible-div-pct">Non-Eligible Div. (%)</label>
+              <input type="number" id="p2-nonreg-noneligible-div-pct" value="10" min="0" max="100" step="5" />
+            </div>
+            <div class="form-group">
+              <label for="p2-nonreg-capgains-pct">Capital Gains (%)</label>
+              <input type="number" id="p2-nonreg-capgains-pct" value="30" min="0" max="100" step="5" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-divider"></div>
+
+      <!-- Other Income Sources -->
+      <div class="glass-card">
+        <h3>
+          <span class="icon" style="background: rgba(245, 158, 11, 0.15); color: #fbbf24;">💰</span>
+          Other Income Sources
+        </h3>
+        <p class="help-text" style="margin-bottom: 16px;">Pensions, part-time work, annuities, etc. with start and end years.</p>
+        <div id="other-income-container"></div>
+        <button id="btn-add-other-income" class="btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Add Income Source
+        </button>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <!-- TAB 4: Government Benefits (CPP / OAS)                             -->
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <div id="tab-government" class="tab-panel">
+      <div class="person-columns">
+        <!-- Person 1 Gov Benefits -->
+        <div class="person-column">
+          <div class="person-header">
+            <div class="person-avatar p1">P1</div>
+            <h3>Person 1 — Government Benefits</h3>
+          </div>
+
+          <h5 class="section-subtitle">🍁 Canada Pension Plan (CPP)</h5>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="p1-cpp-start-age">CPP Start Age</label>
+              <div class="slider-container">
+                <input type="range" id="p1-cpp-start-age" min="60" max="70" value="65" />
+                <span class="slider-value">65</span>
+              </div>
+              <span class="help-text">60 = -36%, 65 = 0%, 70 = +42%</span>
+            </div>
+            <div class="form-group">
+              <label for="p1-cpp-percent-max">Estimated % of Maximum CPP</label>
+              <div class="slider-container">
+                <input type="range" id="p1-cpp-percent-max" min="0" max="100" value="60" step="5" />
+                <span class="slider-value">60</span>
+              </div>
+              <span class="help-text">Max at 65 = $1,507.65/mo (2026). Average is ~60%.</span>
+            </div>
+          </div>
+
+          <h5 class="section-subtitle">🏛️ Old Age Security (OAS)</h5>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="p1-oas-start-age">OAS Start Age</label>
+              <div class="slider-container">
+                <input type="range" id="p1-oas-start-age" min="65" max="70" value="65" />
+                <span class="slider-value">65</span>
+              </div>
+              <span class="help-text">Defer for +0.6%/month (up to +36% at 70)</span>
+            </div>
+            <div class="form-group">
+              <label for="p1-oas-years-canada">Years Lived in Canada (after 18)</label>
+              <div class="slider-container">
+                <input type="range" id="p1-oas-years-canada" min="0" max="50" value="40" />
+                <span class="slider-value">40</span>
+              </div>
+              <span class="help-text">40+ years = full OAS. Min 10 years required.</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Person 2 Gov Benefits -->
+        <div class="person-column">
+          <div class="person-header">
+            <div class="person-avatar p2">P2</div>
+            <h3>Person 2 — Government Benefits</h3>
+          </div>
+
+          <h5 class="section-subtitle">🍁 Canada Pension Plan (CPP)</h5>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="p2-cpp-start-age">CPP Start Age</label>
+              <div class="slider-container">
+                <input type="range" id="p2-cpp-start-age" min="60" max="70" value="65" />
+                <span class="slider-value">65</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="p2-cpp-percent-max">Estimated % of Maximum CPP</label>
+              <div class="slider-container">
+                <input type="range" id="p2-cpp-percent-max" min="0" max="100" value="60" step="5" />
+                <span class="slider-value">60</span>
+              </div>
+            </div>
+          </div>
+
+          <h5 class="section-subtitle">🏛️ Old Age Security (OAS)</h5>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="p2-oas-start-age">OAS Start Age</label>
+              <div class="slider-container">
+                <input type="range" id="p2-oas-start-age" min="65" max="70" value="65" />
+                <span class="slider-value">65</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="p2-oas-years-canada">Years Lived in Canada (after 18)</label>
+              <div class="slider-container">
+                <input type="range" id="p2-oas-years-canada" min="0" max="50" value="40" />
+                <span class="slider-value">40</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <!-- TAB 5: Rental Income                                               -->
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <div id="tab-rental" class="tab-panel">
+      <div class="glass-card">
+        <h3>
+          <span class="icon" style="background: rgba(236, 72, 153, 0.15); color: #ec4899;">🏠</span>
+          Rental Properties
+        </h3>
+        <p class="help-text" style="margin-bottom: 16px;">Add your rental properties. Net rental income (gross rent minus expenses) is included in your taxable income.</p>
+        <div id="rental-properties-container"></div>
+        <button id="btn-add-rental" class="btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Add Rental Property
+        </button>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <!-- TAB 6: Strategy & Settings                                         -->
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <div id="tab-strategy" class="tab-panel">
+      <div class="glass-card">
+        <h3>
+          <span class="icon" style="background: rgba(99, 102, 241, 0.15); color: #818cf8;">⚙️</span>
+          Projection Settings
+        </h3>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="settings-province">Province of Residence</label>
+            <select id="settings-province" class="province-select"></select>
+          </div>
+          <div class="form-group">
+            <label for="settings-inflation">Inflation Rate (%)</label>
+            <input type="number" id="settings-inflation" value="2" min="0" max="10" step="0.5" />
+          </div>
+          <div class="form-group">
+            <label for="settings-end-age">Project Until Age</label>
+            <input type="number" id="settings-end-age" value="95" min="70" max="105" step="1" />
+          </div>
+          <div class="form-group">
+            <label for="settings-target-spending">Target Annual Spending in Retirement ($, today's dollars)</label>
+            <input type="number" id="settings-target-spending" value="60000" min="0" step="5000" />
+          </div>
+          <div class="form-group">
+            <label for="settings-rent-increase">Annual Rent Increase (%)</label>
+            <input type="number" id="settings-rent-increase" value="2" min="0" max="10" step="0.5" />
+          </div>
+          <div class="form-group">
+            <label for="settings-property-appreciation">Property Appreciation (%)</label>
+            <input type="number" id="settings-property-appreciation" value="3" min="0" max="10" step="0.5" />
+          </div>
+        </div>
+      </div>
+
+      <div class="glass-card">
+        <h3>
+          <span class="icon" style="background: rgba(16, 185, 129, 0.15); color: #34d399;">🔄</span>
+          Pension Income Splitting
+        </h3>
+        <p class="help-text" style="margin-bottom: 16px;">Split up to 50% of eligible pension income (RRIF/pension at 65+) with your spouse to reduce combined taxes.</p>
+        <div class="form-grid-2">
+          <div class="checkbox-group">
+            <input type="checkbox" id="settings-pension-splitting" />
+            <label for="settings-pension-splitting">Enable pension income splitting</label>
+          </div>
+          <div class="form-group">
+            <label for="settings-split-percent">Split Percentage (%)</label>
+            <div class="slider-container">
+              <input type="range" id="settings-split-percent" min="0" max="50" value="50" />
+              <span class="slider-value">50</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="action-bar">
+        <button id="btn-run-projection" class="btn btn-success" style="font-size: 1rem; padding: 14px 32px;">
+          📊 Run Projection
+        </button>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <!-- TAB 7: Results Dashboard                                           -->
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <div id="tab-results" class="tab-panel">
+      <!-- Summary Cards -->
+      <div id="results-summary" class="hidden">
+        <div class="results-status">
+          <span id="summary-status" class="status-badge status-good">✅ On Track</span>
+        </div>
+
+        <div class="summary-grid">
+          <div class="summary-card">
+            <div class="card-label">Retirement Age</div>
+            <div class="card-value" id="summary-retirement-age">65</div>
+          </div>
+          <div class="summary-card">
+            <div class="card-label">Net Worth at Retirement</div>
+            <div class="card-value" id="summary-net-worth-retirement">$0</div>
+          </div>
+          <div class="summary-card">
+            <div class="card-label">Peak Net Worth</div>
+            <div class="card-value" id="summary-peak-net-worth">$0</div>
+          </div>
+          <div class="summary-card">
+            <div class="card-label">Money Lasts Until Age</div>
+            <div class="card-value success" id="summary-money-lasts">95+</div>
+          </div>
+          <div class="summary-card">
+            <div class="card-label">Avg. After-Tax Income (Ret.)</div>
+            <div class="card-value" id="summary-avg-income">$0</div>
+          </div>
+        </div>
+
+        <!-- Charts -->
+        <div class="charts-grid">
+          <div class="chart-container">
+            <h4>📈 Net Worth Over Time</h4>
+            <div class="chart-wrapper tall">
+              <canvas id="chart-net-worth"></canvas>
+            </div>
+          </div>
+          <div class="chart-container">
+            <h4>💰 Income Sources by Year</h4>
+            <div class="chart-wrapper tall">
+              <canvas id="chart-income-sources"></canvas>
+            </div>
+          </div>
+          <div class="chart-container">
+            <h4>🍕 Tax vs. After-Tax Income</h4>
+            <div class="chart-wrapper">
+              <canvas id="chart-tax-breakdown"></canvas>
+            </div>
+          </div>
+          <div class="chart-container">
+            <h4>📉 Income vs. Spending Target</h4>
+            <div class="chart-wrapper">
+              <canvas id="chart-income-vs-spending"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Year-by-Year Table -->
+        <div class="glass-card">
+          <h3>📋 Year-by-Year Projection</h3>
+          <div class="table-container table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Year</th>
+                  <th>Age</th>
+                  <th>Employment</th>
+                  <th>CPP</th>
+                  <th>OAS</th>
+                  <th>RRSP/RRIF</th>
+                  <th>TFSA</th>
+                  <th>Rental</th>
+                  <th>Tax</th>
+                  <th>After-Tax</th>
+                  <th>Net Worth</th>
+                </tr>
+              </thead>
+              <tbody id="results-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Empty state -->
+      <div id="results-empty" class="glass-card" style="text-align: center; padding: 60px 20px;">
+        <div style="font-size: 3rem; margin-bottom: 16px;">📊</div>
+        <h3 style="margin-bottom: 8px;">No projection yet</h3>
+        <p style="color: var(--text-muted); margin-bottom: 24px;">
+          Fill in your information and click "Run Projection" on the Strategy tab, or click below.
+        </p>
+        <button class="btn btn-primary" onclick="document.querySelector('[data-tab=strategy]')?.click()">
+          Go to Strategy →
+        </button>
+      </div>
+    </div>
+
+    <!-- ─── Disclaimer Footer ────────────────────────────────────────────── -->
+    <footer class="disclaimer">
+      <p>
+        ⚠️ <strong>Disclaimer:</strong> This tool provides estimates only and should not be used as a substitute for
+        professional financial or tax advice. Tax rules change annually and individual situations vary.
+        Consult a qualified financial advisor and the
+        <a href="https://www.canada.ca/en/revenue-agency.html" target="_blank" rel="noopener">Canada Revenue Agency</a>
+        for advice specific to your situation.
+      </p>
+      <p style="margin-top: 8px;">
+        🔒 Your data stays in your browser. Nothing is sent to any server. Tax brackets based on 2026 rates.
+      </p>
+    </footer>
+  </div>
+
+  <!-- App Script -->
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
