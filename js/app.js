@@ -138,15 +138,12 @@ function bindSaveLoadEvents() {
 
   // New plan button
   document.getElementById('btn-new')?.addEventListener('click', () => {
-    if (confirm('Start a new plan? This will clear all current data.')) {
-      planData = getEmptyPlan();
-      populateFormFromData();
-      destroyAllCharts();
-      projectionResults = null;
-      document.getElementById('results-summary')?.classList.add('hidden');
-      document.getElementById('results-table-body')?.replaceChildren();
-      // Removed unnecessary new plan toast
-    }
+    planData = getEmptyPlan();
+    populateFormFromData();
+    destroyAllCharts();
+    projectionResults = null;
+    document.getElementById('results-summary')?.classList.add('hidden');
+    document.getElementById('results-table-body')?.replaceChildren();
   });
 
   // Drag and drop
