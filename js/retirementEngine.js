@@ -419,15 +419,7 @@ export function runProjection(planData) {
       }, province, p2Age);
     }
 
-    // ── Net Worth ─────────────────────────────────────────────────────────────
-    const propertyEquity = calculateTotalPropertyEquity(state.rentalProperties);
-    const totalInvestments = state.p1.rrspBalance + state.p1.rrifBalance
-      + state.p1.tfsaBalance + state.p1.nonRegBalance
-      + state.p2.rrspBalance + state.p2.rrifBalance
-      + state.p2.tfsaBalance + state.p2.nonRegBalance;
-    const totalNetWorth = totalInvestments + propertyEquity;
-
-    // ── Total After-Tax Household Income ──────────────────────────────────────
+    // ── Total After-Tax Household Income & Surplus ────────────────────────────
     const householdPreTax = p1Employment + p2Employment
       + p1Benefits.cpp + p1Benefits.oas + p2Benefits.cpp + p2Benefits.oas
       + p1RRIF.withdrawal + (p2Withdrawals.rrif || 0)
@@ -437,10 +429,32 @@ export function runProjection(planData) {
       + totalRentalNet + otherIncomeTotal;
 
     const householdTax = p1Tax.totalTax + p2Tax.totalTax;
-    // TFSA withdrawals are not taxed, so add them back
     const householdAfterTax = householdPreTax - householdTax;
-
     const surplus = householdAfterTax - targetSpendingNominal;
+
+    // ── Reinvest Surplus ──────────────────────────────────────────────────────
+    if (p1Retired && surplus > 0) {
+      // Due to the 30% tax gross-up estimate on withdrawals, the engine often 
+      // over-withdraws to ensure target spending is met. Any resulting surplus 
+      // is reinvested back into the non-registered account as liquid cash.
+      if (p2Age > 0) {
+        state.p1.nonRegBalance += surplus / 2;
+        state.p1.nonRegACB += surplus / 2;
+        state.p2.nonRegBalance += surplus / 2;
+        state.p2.nonRegACB += surplus / 2;
+      } else {
+        state.p1.nonRegBalance += surplus;
+        state.p1.nonRegACB += surplus;
+      }
+    }
+
+    // ── Net Worth ─────────────────────────────────────────────────────────────
+    const propertyEquity = calculateTotalPropertyEquity(state.rentalProperties);
+    const totalInvestments = state.p1.rrspBalance + state.p1.rrifBalance
+      + state.p1.tfsaBalance + state.p1.nonRegBalance
+      + state.p2.rrspBalance + state.p2.rrifBalance
+      + state.p2.tfsaBalance + state.p2.nonRegBalance;
+    const totalNetWorth = totalInvestments + propertyEquity;
 
     // ── Record Year ───────────────────────────────────────────────────────────
     yearByYear.push({
