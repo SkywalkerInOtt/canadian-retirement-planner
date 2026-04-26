@@ -607,9 +607,9 @@ function renderYearByYearTable(yearByYear) {
 
     const govBenefits = row.person1CPP + row.person2CPP + row.person1OAS + row.person2OAS;
     const otherIncome = row.rentalNetIncome + row.otherIncome;
-    const rrspWithdrawal = row.person1RRIFWithdrawal + row.person2RRIFWithdrawal + row.person1RRSPWithdrawal;
+    const rrspWithdrawal = row.person1RRIFWithdrawal + row.person2RRIFWithdrawal + row.person1RRSPWithdrawal + row.person2RRSPWithdrawal;
     const tfsaWithdrawal = row.person1TFSAWithdrawal + row.person2TFSAWithdrawal;
-    const nonRegWithdrawal = row.person1NonRegWithdrawal;
+    const nonRegWithdrawal = row.person1NonRegWithdrawal + row.person2NonRegWithdrawal;
     
     const oasClawback = row.person1OASClawback + row.person2OASClawback;
     const clawbackHtml = oasClawback > 0 

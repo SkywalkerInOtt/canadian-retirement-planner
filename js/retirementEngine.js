@@ -437,8 +437,10 @@ export function runProjection(planData) {
       person1RRIFWithdrawal: Math.round(p1RRIF.withdrawal),
       person1TFSAWithdrawal: Math.round(p1Withdrawals.tfsa),
       person1NonRegWithdrawal: Math.round(p1Withdrawals.nonReg),
+      person2RRSPWithdrawal: Math.round(p2Withdrawals.rrsp || 0),
       person2RRIFWithdrawal: Math.round(p2Withdrawals.rrif || 0),
       person2TFSAWithdrawal: Math.round(p2Withdrawals.tfsa || 0),
+      person2NonRegWithdrawal: Math.round(p2Withdrawals.nonReg || 0),
 
       // Contributions (accumulation phase)
       person1RRSPContribution: Math.round(p1Retired ? 0 : (p1Contributions?.rrsp || 0)),
