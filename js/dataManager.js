@@ -21,6 +21,10 @@ export function getEmptyPlan() {
         enabled: false,
         percent: 0.50,
       },
+      rrspMeltdown: {
+        enabled: false,
+        targetIncome: 58523,  // Top of lowest federal bracket (14%)
+      },
     },
     person1: {
       name: '',

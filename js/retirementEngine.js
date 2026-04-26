@@ -38,6 +38,9 @@ export function runProjection(planData) {
   // Pension splitting settings
   const pensionSplitting = settings.pensionSplitting || { enabled: false, percent: 0.50 };
 
+  // RRSP meltdown settings (early retirement strategy)
+  const rrspMeltdown = settings.rrspMeltdown || { enabled: false, targetIncome: 58523 };
+
   // Initialize state for both persons
   const state = {
     p1: initPersonState(person1),
@@ -187,9 +190,54 @@ export function runProjection(planData) {
       }
     }
 
+    // ── RRSP Meltdown Strategy (Early Retirement Gap Years) ───────────────
+    // If enabled and person is retired but NOT yet receiving OAS,
+    // proactively withdraw extra RRSP/RRIF to fill low tax brackets.
+    // This reduces the balance that will face forced RRIF minimums at 71.
+    let p1MeltdownAmount = 0;
+    let p2MeltdownAmount = 0;
+
+    if (rrspMeltdown.enabled) {
+      // Person 1 meltdown
+      if (p1Retired && p1Benefits.oas === 0 && state.p1.rrspBalance > 0) {
+        const p1CurrentTaxable = p1Employment + p1Benefits.cpp
+          + (totalRentalNet / (p2Age > 0 ? 2 : 1))
+          + (otherIncomeTotal / (p2Age > 0 ? 2 : 1))
+          + p1Withdrawals.rrif + p1Withdrawals.rrsp;
+
+        const meltdownRoom = Math.max(0, rrspMeltdown.targetIncome - p1CurrentTaxable);
+        if (meltdownRoom > 0) {
+          p1MeltdownAmount = Math.min(meltdownRoom, state.p1.rrspBalance);
+          p1Withdrawals.rrsp += p1MeltdownAmount;
+        }
+      }
+
+      // Person 2 meltdown
+      if (p2Retired && p2Benefits.oas === 0 && state.p2.rrspBalance > 0) {
+        const p2CurrentTaxable = p2Employment + p2Benefits.cpp
+          + (totalRentalNet / 2)
+          + (otherIncomeTotal / 2)
+          + (p2Withdrawals.rrif || 0) + (p2Withdrawals.rrsp || 0);
+
+        const meltdownRoom = Math.max(0, rrspMeltdown.targetIncome - p2CurrentTaxable);
+        if (meltdownRoom > 0) {
+          p2MeltdownAmount = Math.min(meltdownRoom, state.p2.rrspBalance);
+          p2Withdrawals.rrsp += p2MeltdownAmount;
+        }
+      }
+    }
+
     // ── Apply Account Projections ─────────────────────────────────────────────
     // Person 1 accounts
-    const p1Contributions = p1Retired ? { rrsp: 0, tfsa: 0, nonReg: 0 } : {
+    // After-tax meltdown proceeds go to TFSA (best shelter for reinvestment)
+    const p1MeltdownToTFSA = p1MeltdownAmount > 0
+      ? Math.round(p1MeltdownAmount * (1 - 0.20))  // ~20% tax on low-bracket meltdown
+      : 0;
+    const p2MeltdownToTFSA = p2MeltdownAmount > 0
+      ? Math.round(p2MeltdownAmount * (1 - 0.20))
+      : 0;
+
+    const p1Contributions = p1Retired ? { rrsp: 0, tfsa: p1MeltdownToTFSA, nonReg: 0 } : {
       rrsp: (person1.rrspAnnualContribution || 0),
       tfsa: (person1.tfsaAnnualContribution || 0),
       nonReg: (person1.nonRegAnnualContribution || 0),
@@ -222,7 +270,7 @@ export function runProjection(planData) {
 
     const p1TFSA = projectTFSA(
       state.p1.tfsaBalance,
-      p1Retired ? 0 : p1Contributions.tfsa,
+      p1Contributions.tfsa,
       p1Withdrawals.tfsa,
       (person1.tfsaReturnRate ?? DEFAULTS.nominalReturnTFSA * 100) / 100
     );
@@ -251,7 +299,7 @@ export function runProjection(planData) {
         state.p2.rrspBalance = 0;
       }
 
-      const p2Contributions = p2Retired ? { rrsp: 0, tfsa: 0, nonReg: 0 } : {
+      const p2Contributions = p2Retired ? { rrsp: 0, tfsa: p2MeltdownToTFSA, nonReg: 0 } : {
         rrsp: (person2.rrspAnnualContribution || 0),
         tfsa: (person2.tfsaAnnualContribution || 0),
         nonReg: (person2.nonRegAnnualContribution || 0),
@@ -276,7 +324,7 @@ export function runProjection(planData) {
 
       const p2TFSA = projectTFSA(
         state.p2.tfsaBalance,
-        p2Retired ? 0 : p2Contributions.tfsa,
+        p2Contributions.tfsa,
         p2Withdrawals.tfsa,
         (person2.tfsaReturnRate ?? DEFAULTS.nominalReturnTFSA * 100) / 100
       );

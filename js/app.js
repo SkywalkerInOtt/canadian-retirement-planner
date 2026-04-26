@@ -88,7 +88,11 @@ function bindFormEvents() {
 function updateSliderDisplay(slider) {
   const display = slider.parentElement?.querySelector('.slider-value');
   if (display) {
-    display.textContent = slider.value;
+    if (slider.id === 'settings-meltdown-target') {
+      display.textContent = '$' + parseInt(slider.value).toLocaleString('en-CA');
+    } else {
+      display.textContent = slider.value;
+    }
   }
 }
 
@@ -185,6 +189,11 @@ function collectFormData() {
   planData.settings.pensionSplitting.enabled = getChecked('settings-pension-splitting');
   planData.settings.pensionSplitting.percent = getNum('settings-split-percent') / 100;
 
+  // RRSP meltdown
+  if (!planData.settings.rrspMeltdown) planData.settings.rrspMeltdown = { enabled: false, targetIncome: 58523 };
+  planData.settings.rrspMeltdown.enabled = getChecked('settings-rrsp-meltdown');
+  planData.settings.rrspMeltdown.targetIncome = getNum('settings-meltdown-target');
+
   // Person 1
   collectPersonData('p1', planData.person1);
   // Person 2
@@ -242,6 +251,10 @@ function populateFormFromData() {
   setNum('settings-property-appreciation', planData.settings.propertyAppreciationRate);
   setChecked('settings-pension-splitting', planData.settings.pensionSplitting?.enabled);
   setNum('settings-split-percent', (planData.settings.pensionSplitting?.percent || 0.5) * 100);
+
+  // RRSP meltdown
+  setChecked('settings-rrsp-meltdown', planData.settings.rrspMeltdown?.enabled);
+  setNum('settings-meltdown-target', planData.settings.rrspMeltdown?.targetIncome || 58523);
 
   // Person 1
   populatePersonForm('p1', planData.person1);
