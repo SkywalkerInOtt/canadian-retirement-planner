@@ -255,7 +255,11 @@ export function exportToJSON(data, filename = 'retirement-plan.json') {
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
+  
+  // Append to body (required for Firefox)
+  document.body.appendChild(link);
   link.click();
+  document.body.removeChild(link);
 
   URL.revokeObjectURL(url);
 }
