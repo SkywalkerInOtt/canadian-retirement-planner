@@ -173,6 +173,9 @@ export function runProjection(planData) {
         OAS.clawbackThreshold
       );
 
+      const p1Provided = p1Withdrawals.rrif + p1Withdrawals.rrsp + p1Withdrawals.tfsa + p1Withdrawals.nonReg;
+      const p1Unmet = Math.max(0, (p1Share + p1RRIFMin) - p1Provided);
+
       if (p2Retired) {
         const p2FixedTaxable = p2Employment + p2Benefits.cpp + p2Benefits.oas
           + (totalRentalNet / 2)
@@ -180,13 +183,38 @@ export function runProjection(planData) {
         const p2ReceivingOAS = p2Benefits.oas > 0;
 
         p2Withdrawals = suggestWithdrawalOrder(
-          p2Share + p2RRIFMin,
+          p2Share + p2RRIFMin + p1Unmet, // P2 covers P1's shortage
           { rrsp: state.p2.rrspBalance, rrif: state.p2.rrifBalance, tfsa: state.p2.tfsaBalance, nonReg: state.p2.nonRegBalance },
           p2FixedTaxable,
           p2RRIFMin,
           p2ReceivingOAS,
           OAS.clawbackThreshold
         );
+
+        const p2Provided = p2Withdrawals.rrif + p2Withdrawals.rrsp + p2Withdrawals.tfsa + p2Withdrawals.nonReg;
+        const p2Unmet = Math.max(0, (p2Share + p2RRIFMin + p1Unmet) - p2Provided);
+
+        // If P2 ran out of money, but P1 still has funds (p1Unmet was 0), ask P1 to cover P2's shortage
+        if (p2Unmet > 0 && p1Unmet === 0) {
+          const p1Extra = suggestWithdrawalOrder(
+            p2Unmet,
+            { 
+              rrsp: state.p1.rrspBalance - p1Withdrawals.rrsp, 
+              rrif: state.p1.rrifBalance - p1Withdrawals.rrif, 
+              tfsa: state.p1.tfsaBalance - p1Withdrawals.tfsa, 
+              nonReg: state.p1.nonRegBalance - p1Withdrawals.nonReg 
+            },
+            p1FixedTaxable + p1Withdrawals.rrsp + p1Withdrawals.rrif, // Update taxable income to include previous withdrawals
+            0, // RRIF min already met
+            p1ReceivingOAS,
+            OAS.clawbackThreshold
+          );
+          
+          p1Withdrawals.rrif += p1Extra.rrif;
+          p1Withdrawals.rrsp += p1Extra.rrsp;
+          p1Withdrawals.tfsa += p1Extra.tfsa;
+          p1Withdrawals.nonReg += p1Extra.nonReg;
+        }
       }
     }
 
