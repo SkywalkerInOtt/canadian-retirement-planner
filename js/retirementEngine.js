@@ -454,10 +454,12 @@ export function runProjection(planData) {
       person2TFSA: Math.round(state.p2.tfsaBalance),
       person2NonReg: Math.round(state.p2.nonRegBalance),
 
-      // Tax
+      // Tax & Clawbacks
       person1Tax: Math.round(p1Tax.totalTax),
       person2Tax: Math.round(p2Tax.totalTax),
       householdTax: Math.round(householdTax),
+      person1OASClawback: Math.round(p1Tax.oasClawback || 0),
+      person2OASClawback: Math.round(p2Tax.oasClawback || 0),
       person1EffectiveRate: p1Tax.effectiveRate,
       person2EffectiveRate: p2Tax.effectiveRate,
 
@@ -487,12 +489,23 @@ export function runProjection(planData) {
     ? retirementYears.reduce((sum, y) => sum + y.householdAfterTaxIncome, 0) / retirementYears.length
     : 0;
 
+  // Calculate total lifetime tax
+  const totalLifetimeTax = yearByYear.reduce((sum, year) => sum + year.householdTax, 0);
+
+  // Calculate average tax rate in retirement (excluding $0 income years)
+  const retirementYearsList = yearByYear.filter(y => y.person1Retired && y.householdPreTaxIncome > 0);
+  const avgTaxRateInRetirement = retirementYearsList.length > 0
+    ? retirementYearsList.reduce((sum, year) => sum + (year.householdTax / year.householdPreTaxIncome), 0) / retirementYearsList.length
+    : 0;
+
   const summary = {
     retirementAge: person1.retirementAge || 65,
     netWorthAtRetirement: retirementYear ? retirementYear.totalNetWorth : 0,
     peakNetWorth: Math.max(...yearByYear.map(y => y.totalNetWorth)),
     moneyLastsUntilAge: depletionYear ? depletionYear.person1Age : maxAge + 1,
     averageAfterTaxInRetirement: Math.round(avgAfterTax),
+    totalLifetimeTax: Math.round(totalLifetimeTax),
+    averageTaxRateInRetirement: avgTaxRateInRetirement,
     totalYears: yearByYear.length,
     hasSpouse: p2CurrentAge > 0,
   };

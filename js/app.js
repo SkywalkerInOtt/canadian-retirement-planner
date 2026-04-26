@@ -540,6 +540,34 @@ function renderResults(results) {
   setTextContent('summary-peak-net-worth', formatCurrency(summary.peakNetWorth));
   setTextContent('summary-money-lasts', summary.moneyLastsUntilAge > 100 ? '100+' : summary.moneyLastsUntilAge);
   setTextContent('summary-avg-income', formatCurrency(summary.averageAfterTaxInRetirement));
+  setTextContent('summary-total-tax', formatCurrency(summary.totalLifetimeTax));
+  setTextContent('summary-avg-tax-rate', (summary.averageTaxRateInRetirement * 100).toFixed(1) + '%');
+
+  // Strategy Summary Generation
+  const strategyList = document.getElementById('strategy-summary-list');
+  if (strategyList) {
+    strategyList.innerHTML = '';
+    const strategies = [];
+
+    if (planData.settings?.rrspMeltdown?.enabled && summary.retirementAge < 65) {
+      strategies.push(`<li><strong>RRSP Meltdown (Gap Years):</strong> Proactively withdrawing extra RRSP funds between age ${summary.retirementAge} and 65 to fill the $${planData.settings.rrspMeltdown.targetIncome.toLocaleString()} tax bracket. Proceeds reinvested to TFSA.</li>`);
+    }
+
+    const hasClawback = yearByYear.some(y => y.person1OASClawback > 0 || y.person2OASClawback > 0);
+    if (hasClawback) {
+      strategies.push(`<li><strong>OAS Clawback:</strong> Your income exceeded the threshold. The engine actively capped RRSP/RRIF withdrawals where possible to minimize the 15% recovery tax.</li>`);
+    } else if (yearByYear.some(y => y.person1OAS > 0 || y.person2OAS > 0)) {
+       strategies.push(`<li><strong>OAS Clawback Protection:</strong> Safely navigated retirement without triggering the OAS recovery tax.</li>`);
+    }
+
+    if (planData.settings?.pensionSplitting?.enabled && summary.hasSpouse) {
+      strategies.push(`<li><strong>Pension Splitting:</strong> Splitting up to ${planData.settings.pensionSplitting.percent * 100}% of eligible pension/RRIF income with your spouse to lower household taxes.</li>`);
+    }
+
+    strategies.push(`<li><strong>Tax-Efficient Drawdown Order:</strong> Used RRIF Minimums → RRSP (if room) → Non-Registered → TFSA (last) to maximize tax-sheltered growth.</li>`);
+
+    strategyList.innerHTML = strategies.join('');
+  }
 
   // Status indicator
   const statusEl = document.getElementById('summary-status');
@@ -577,18 +605,38 @@ function renderYearByYearTable(yearByYear) {
     const deficit = row.surplus < 0;
     if (deficit) tr.classList.add('deficit-row');
 
+    const govBenefits = row.person1CPP + row.person2CPP + row.person1OAS + row.person2OAS;
+    const otherIncome = row.rentalNetIncome + row.otherIncome;
+    const rrspWithdrawal = row.person1RRIFWithdrawal + row.person2RRIFWithdrawal + row.person1RRSPWithdrawal;
+    const tfsaWithdrawal = row.person1TFSAWithdrawal + row.person2TFSAWithdrawal;
+    const nonRegWithdrawal = row.person1NonRegWithdrawal;
+    
+    const oasClawback = row.person1OASClawback + row.person2OASClawback;
+    const clawbackHtml = oasClawback > 0 
+      ? `<span style="color: #fb7185; font-weight: bold;" title="OAS Clawback Tax">! ${formatCurrency(oasClawback)}</span>` 
+      : '<span style="color: rgba(255,255,255,0.2);">-</span>';
+
     tr.innerHTML = `
       <td>${row.year}</td>
-      <td>${row.person1Age}${row.person2Age ? ' / ' + row.person2Age : ''}</td>
+      <td style="border-right: 1px solid rgba(255,255,255,0.1);">${row.person1Age}${row.person2Age ? ' / ' + row.person2Age : ''}</td>
+      
       <td class="currency">${formatCurrency(row.person1Employment + row.person2Employment)}</td>
-      <td class="currency">${formatCurrency(row.person1CPP + row.person2CPP)}</td>
-      <td class="currency">${formatCurrency(row.person1OAS + row.person2OAS)}</td>
-      <td class="currency">${formatCurrency(row.person1RRIFWithdrawal + row.person2RRIFWithdrawal + row.person1RRSPWithdrawal)}</td>
-      <td class="currency">${formatCurrency(row.person1TFSAWithdrawal + row.person2TFSAWithdrawal)}</td>
-      <td class="currency">${formatCurrency(row.rentalNetIncome)}</td>
-      <td class="currency">${formatCurrency(row.householdTax)}</td>
-      <td class="currency ${deficit ? 'text-danger' : ''}">${formatCurrency(row.householdAfterTaxIncome)}</td>
-      <td class="currency">${formatCurrency(row.totalNetWorth)}</td>
+      <td class="currency">${formatCurrency(govBenefits)}</td>
+      <td class="currency" style="border-right: 1px solid rgba(255,255,255,0.1);">${formatCurrency(otherIncome)}</td>
+      
+      <td class="currency">${formatCurrency(rrspWithdrawal)}</td>
+      <td class="currency">${formatCurrency(tfsaWithdrawal)}</td>
+      <td class="currency" style="border-right: 1px solid rgba(255,255,255,0.1);">${formatCurrency(nonRegWithdrawal)}</td>
+      
+      <td class="currency">${formatCurrency(row.householdTax - oasClawback)}</td>
+      <td class="currency" style="border-right: 1px solid rgba(255,255,255,0.1);">${clawbackHtml}</td>
+      
+      <td class="currency ${deficit ? 'text-danger' : ''}" style="font-weight: 500;">${formatCurrency(row.householdAfterTaxIncome)}</td>
+      <td class="currency" style="color: var(--text-muted);">${formatCurrency(row.targetSpending)}</td>
+      <td class="currency ${deficit ? 'text-danger' : 'text-success'}">
+        ${deficit ? '' : '+'}${formatCurrency(row.surplus)}
+      </td>
+      <td class="currency" style="font-weight: bold;">${formatCurrency(row.totalNetWorth)}</td>
     `;
     tbody.appendChild(tr);
   });
