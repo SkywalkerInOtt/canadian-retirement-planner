@@ -249,8 +249,7 @@ export function exportToJSON(data, filename = 'retirement-plan.json') {
   data.version = SCHEMA_VERSION;
 
   const jsonStr = JSON.stringify(data, null, 2);
-  const blob = new Blob([jsonStr], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
+  const url = 'data:application/json;charset=utf-8,' + encodeURIComponent(jsonStr);
 
   const link = document.createElement('a');
   link.href = url;
@@ -261,11 +260,12 @@ export function exportToJSON(data, filename = 'retirement-plan.json') {
   document.body.appendChild(link);
   link.click();
   
-  // Defer removal to ensure Safari processes the click
+  // Defer removal to ensure Safari processes the click and filename
   setTimeout(() => {
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  }, 100);
+    if (document.body.contains(link)) {
+      document.body.removeChild(link);
+    }
+  }, 2000);
 }
 
 /**
