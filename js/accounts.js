@@ -158,23 +158,38 @@ export function projectNonRegistered(balance, acb, contribution, withdrawal, ret
 }
 
 /**
- * Determine optimal withdrawal order for retirement.
+ * Determine optimal withdrawal order for retirement,
+ * considering OAS clawback avoidance.
  *
- * Canadian best-practice strategy:
- *   1. RRIF minimum (mandatory — no choice)
- *   2. RRSP / additional RRIF (100% taxable, but draw down early to avoid
- *      large forced RRIF minimums at 71+ that push into high brackets)
- *   3. Non-Registered (favorable tax treatment — only capital gains portion
- *      at 50% inclusion, dividends get DTC; annual income already taxed)
- *   4. TFSA last (completely tax-free; preserve this shelter as long as possible)
+ * Strategy varies by phase:
+ *
+ * BEFORE OAS (age < 65 or not receiving OAS):
+ *   1. RRIF minimum (mandatory)
+ *   2. RRSP / additional RRIF (draw down aggressively — no OAS to claw back)
+ *   3. Non-Registered
+ *   4. TFSA (last)
+ *
+ * RECEIVING OAS (age 65+):
+ *   1. RRIF minimum (mandatory)
+ *   2. RRSP / RRIF — CAPPED so total taxable income stays below OAS
+ *      clawback threshold ($93,454 for 2026). Each dollar above triggers
+ *      15% recovery tax ON TOP of marginal tax rate.
+ *   3. Non-Registered (capital gains at 50% inclusion, dividends get DTC —
+ *      less taxable per dollar withdrawn than RRSP)
+ *   4. TFSA (completely tax-free, doesn't affect OAS clawback at all)
  *
  * @param {number} amountNeeded — Total withdrawal needed
  * @param {object} balances — { rrsp, rrif, tfsa, nonReg }
- * @param {number} otherIncome — CPP + OAS + pension + rental (pre-tax)
+ * @param {number} otherTaxableIncome — CPP + OAS + rental + employment + other (pre-tax)
  * @param {number} rrifMinWithdrawal — Mandatory RRIF minimum for the year
+ * @param {boolean} receivingOAS — Whether the person is receiving OAS this year
+ * @param {number} oasClawbackThreshold — Income threshold where OAS clawback starts
  * @returns {object} Recommended withdrawals from each account
  */
-export function suggestWithdrawalOrder(amountNeeded, balances, otherIncome, rrifMinWithdrawal = 0) {
+export function suggestWithdrawalOrder(
+  amountNeeded, balances, otherTaxableIncome,
+  rrifMinWithdrawal = 0, receivingOAS = false, oasClawbackThreshold = 93454
+) {
   const withdrawals = {
     rrif: 0,
     rrsp: 0,
@@ -184,7 +199,7 @@ export function suggestWithdrawalOrder(amountNeeded, balances, otherIncome, rrif
 
   let remaining = amountNeeded;
 
-  // 1. RRIF minimum is mandatory
+  // 1. RRIF minimum is mandatory (no choice — CRA requires it)
   if (rrifMinWithdrawal > 0) {
     withdrawals.rrif = Math.min(rrifMinWithdrawal, balances.rrif);
     remaining -= withdrawals.rrif;
@@ -192,40 +207,109 @@ export function suggestWithdrawalOrder(amountNeeded, balances, otherIncome, rrif
 
   if (remaining <= 0) return withdrawals;
 
-  // 2. RRSP / additional RRIF — draw down registered money first
-  //    to reduce future forced RRIF minimums at 71+
-  const rrifAvailable = balances.rrif - withdrawals.rrif;
-  if (rrifAvailable > 0) {
-    const rrifExtra = Math.min(remaining, rrifAvailable);
-    withdrawals.rrif += rrifExtra;
-    remaining -= rrifExtra;
-  }
+  // Calculate how much RRSP/RRIF room we have before hitting OAS clawback
+  const taxableFromRRIFMin = withdrawals.rrif; // RRIF min is already committed
+  const currentTaxable = otherTaxableIncome + taxableFromRRIFMin;
 
-  if (remaining <= 0) return withdrawals;
+  if (receivingOAS && currentTaxable < oasClawbackThreshold) {
+    // ── OAS-AWARE STRATEGY ──────────────────────────────────────────────
+    // Cap additional RRSP/RRIF so we don't cross the clawback threshold.
+    // Each $ above threshold costs 15% OAS recovery + marginal tax rate.
+    const rrspRoomBeforeClawback = Math.max(0, oasClawbackThreshold - currentTaxable);
 
-  if (balances.rrsp > 0) {
-    const rrspWithdrawal = Math.min(remaining, balances.rrsp);
-    withdrawals.rrsp = rrspWithdrawal;
-    remaining -= rrspWithdrawal;
-  }
+    // 2a. RRSP/RRIF up to clawback threshold only
+    if (rrspRoomBeforeClawback > 0) {
+      const rrifAvailable = balances.rrif - withdrawals.rrif;
+      if (rrifAvailable > 0) {
+        const rrifExtra = Math.min(remaining, rrifAvailable, rrspRoomBeforeClawback);
+        withdrawals.rrif += rrifExtra;
+        remaining -= rrifExtra;
+      }
 
-  if (remaining <= 0) return withdrawals;
+      if (remaining > 0) {
+        const rrspRoom = Math.max(0, rrspRoomBeforeClawback - (withdrawals.rrif - taxableFromRRIFMin));
+        if (balances.rrsp > 0 && rrspRoom > 0) {
+          const rrspWithdrawal = Math.min(remaining, balances.rrsp, rrspRoom);
+          withdrawals.rrsp = rrspWithdrawal;
+          remaining -= rrspWithdrawal;
+        }
+      }
+    }
 
-  // 3. Non-registered (taxed at favorable rates — capital gains 50%
-  //    inclusion, eligible dividends get DTC)
-  if (balances.nonReg > 0) {
-    const nonRegWithdrawal = Math.min(remaining, balances.nonReg);
-    withdrawals.nonReg = nonRegWithdrawal;
-    remaining -= nonRegWithdrawal;
-  }
+    if (remaining <= 0) return withdrawals;
 
-  if (remaining <= 0) return withdrawals;
+    // 3. Non-registered (favorable tax treatment — capital gains at 50%
+    //    inclusion means less taxable income per dollar withdrawn)
+    if (balances.nonReg > 0) {
+      const nonRegWithdrawal = Math.min(remaining, balances.nonReg);
+      withdrawals.nonReg = nonRegWithdrawal;
+      remaining -= nonRegWithdrawal;
+    }
 
-  // 4. TFSA last — completely tax-free, preserve this shelter as long as possible
-  if (balances.tfsa > 0) {
-    const tfsaWithdrawal = Math.min(remaining, balances.tfsa);
-    withdrawals.tfsa = tfsaWithdrawal;
-    remaining -= tfsaWithdrawal;
+    if (remaining <= 0) return withdrawals;
+
+    // 4. TFSA — tax-free, zero impact on OAS clawback
+    if (balances.tfsa > 0) {
+      const tfsaWithdrawal = Math.min(remaining, balances.tfsa);
+      withdrawals.tfsa = tfsaWithdrawal;
+      remaining -= tfsaWithdrawal;
+    }
+
+    if (remaining <= 0) return withdrawals;
+
+    // 5. If still short, draw additional RRSP/RRIF beyond clawback
+    //    (better to trigger clawback than run out of money)
+    const rrifStillAvailable = balances.rrif - withdrawals.rrif;
+    if (rrifStillAvailable > 0) {
+      const rrifExtra = Math.min(remaining, rrifStillAvailable);
+      withdrawals.rrif += rrifExtra;
+      remaining -= rrifExtra;
+    }
+
+    if (remaining > 0 && balances.rrsp > 0) {
+      const rrspExtra = Math.min(remaining, balances.rrsp - withdrawals.rrsp);
+      withdrawals.rrsp += rrspExtra;
+      remaining -= rrspExtra;
+    }
+
+  } else {
+    // ── PRE-OAS or ALREADY ABOVE CLAWBACK ───────────────────────────────
+    // No OAS to protect, or already over threshold from fixed income alone.
+    // Draw down RRSP/RRIF aggressively to reduce future forced minimums.
+
+    // 2. RRSP / additional RRIF
+    const rrifAvailable = balances.rrif - withdrawals.rrif;
+    if (rrifAvailable > 0) {
+      const rrifExtra = Math.min(remaining, rrifAvailable);
+      withdrawals.rrif += rrifExtra;
+      remaining -= rrifExtra;
+    }
+
+    if (remaining <= 0) return withdrawals;
+
+    if (balances.rrsp > 0) {
+      const rrspWithdrawal = Math.min(remaining, balances.rrsp);
+      withdrawals.rrsp = rrspWithdrawal;
+      remaining -= rrspWithdrawal;
+    }
+
+    if (remaining <= 0) return withdrawals;
+
+    // 3. Non-registered
+    if (balances.nonReg > 0) {
+      const nonRegWithdrawal = Math.min(remaining, balances.nonReg);
+      withdrawals.nonReg = nonRegWithdrawal;
+      remaining -= nonRegWithdrawal;
+    }
+
+    if (remaining <= 0) return withdrawals;
+
+    // 4. TFSA last
+    if (balances.tfsa > 0) {
+      const tfsaWithdrawal = Math.min(remaining, balances.tfsa);
+      withdrawals.tfsa = tfsaWithdrawal;
+      remaining -= tfsaWithdrawal;
+    }
   }
 
   return withdrawals;

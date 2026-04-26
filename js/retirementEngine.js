@@ -14,7 +14,7 @@ import {
   calculateTotalRentalIncome, projectRentalPropertyYear,
   calculateTotalPropertyEquity,
 } from './rentalIncome.js';
-import { getRRIFMinPercent, DEFAULTS } from './constants.js';
+import { getRRIFMinPercent, DEFAULTS, OAS } from './constants.js';
 
 /**
  * Run full retirement projection.
@@ -138,8 +138,14 @@ export function runProjection(planData) {
     }
 
     // How much more do we need from withdrawals after fixed income + RRIF minimums?
-    // This is a rough estimate; we'll refine with tax
-    const shortfall = Math.max(0, targetSpendingNominal - totalFixedIncome - p1RRIFMin - p2RRIFMin);
+    // Target spending is after-tax, but fixed income is pre-tax.
+    // Use a rough marginal tax estimate to gross-up the shortfall.
+    const estimatedTaxRate = 0.30; // Rough average marginal rate for withdrawal planning
+    const estimatedAfterTaxFixed = (totalFixedIncome + p1RRIFMin + p2RRIFMin) * (1 - estimatedTaxRate);
+    const afterTaxShortfall = Math.max(0, targetSpendingNominal - estimatedAfterTaxFixed);
+    // Gross-up the after-tax shortfall: we need more pre-tax to net the desired after-tax
+    // TFSA withdrawals don't need gross-up (tax-free), but we estimate conservatively
+    const shortfall = afterTaxShortfall / (1 - estimatedTaxRate);
 
     // Determine withdrawals from accounts (split between persons)
     let p1Withdrawals = { rrif: p1RRIFMin, rrsp: 0, tfsa: 0, nonReg: 0 };
@@ -149,19 +155,34 @@ export function runProjection(planData) {
       const p1Share = p2Retired ? shortfall * 0.5 : shortfall;
       const p2Share = p2Retired ? shortfall * 0.5 : 0;
 
+      // Person 1's fixed taxable income (before any discretionary withdrawals)
+      const p1FixedTaxable = p1Employment + p1Benefits.cpp + p1Benefits.oas
+        + (totalRentalNet / (p2Age > 0 ? 2 : 1))
+        + (otherIncomeTotal / (p2Age > 0 ? 2 : 1));
+      const p1ReceivingOAS = p1Benefits.oas > 0;
+
       p1Withdrawals = suggestWithdrawalOrder(
         p1Share + p1RRIFMin,
         { rrsp: state.p1.rrspBalance, rrif: state.p1.rrifBalance, tfsa: state.p1.tfsaBalance, nonReg: state.p1.nonRegBalance },
-        totalFixedIncome / 2,
-        p1RRIFMin
+        p1FixedTaxable,
+        p1RRIFMin,
+        p1ReceivingOAS,
+        OAS.clawbackThreshold
       );
 
       if (p2Retired) {
+        const p2FixedTaxable = p2Employment + p2Benefits.cpp + p2Benefits.oas
+          + (totalRentalNet / 2)
+          + (otherIncomeTotal / 2);
+        const p2ReceivingOAS = p2Benefits.oas > 0;
+
         p2Withdrawals = suggestWithdrawalOrder(
           p2Share + p2RRIFMin,
           { rrsp: state.p2.rrspBalance, rrif: state.p2.rrifBalance, tfsa: state.p2.tfsaBalance, nonReg: state.p2.nonRegBalance },
-          totalFixedIncome / 2,
-          p2RRIFMin
+          p2FixedTaxable,
+          p2RRIFMin,
+          p2ReceivingOAS,
+          OAS.clawbackThreshold
         );
       }
     }
