@@ -140,303 +140,181 @@ export function runProjection(planData) {
       p2RRIFMin = state.p2.rrifBalance * getRRIFMinPercent(ageForMin);
     }
 
-    // How much more do we need from withdrawals after fixed income + RRIF minimums?
-    // Target spending is after-tax, but fixed income is pre-tax.
-    // Use a rough marginal tax estimate to gross-up the shortfall.
-    const estimatedTaxRate = 0.30; // Rough average marginal rate for withdrawal planning
-    const estimatedAfterTaxFixed = (totalFixedIncome + p1RRIFMin + p2RRIFMin) * (1 - estimatedTaxRate);
-    const afterTaxShortfall = Math.max(0, targetSpendingNominal - estimatedAfterTaxFixed);
-    // Gross-up the after-tax shortfall: we need more pre-tax to net the desired after-tax
-    // TFSA withdrawals don't need gross-up (tax-free), but we estimate conservatively
-    const shortfall = afterTaxShortfall / (1 - estimatedTaxRate);
+    // ── Iterative Tax Solver (Exact Withdrawal Loop) ──────────────────────────
+    // Instead of estimating taxes with a static 30% gross-up, this loop iterates
+    // up to 5 times to find the exact gross withdrawal needed to net the target.
+    let iterations = 0;
+    const maxIterations = 10;
+    let requestedShortfall = Math.max(0, targetSpendingNominal - totalFixedIncome);
 
-    // Determine withdrawals from accounts (split between persons)
     let p1Withdrawals = { rrif: p1RRIFMin, rrsp: 0, tfsa: 0, nonReg: 0 };
     let p2Withdrawals = { rrif: p2RRIFMin, rrsp: 0, tfsa: 0, nonReg: 0 };
+    let p1MeltdownAmount = 0, p2MeltdownAmount = 0;
+    let p1MeltdownToTFSA = 0, p2MeltdownToTFSA = 0;
+    let p1Tax = null, p2Tax = null;
+    let p1NonRegTmp = null, p2NonRegTmp = null;
+    let householdPreTax = 0, householdTax = 0, householdAfterTax = 0, surplus = 0;
 
-    if (p1Retired && shortfall > 0) {
-      const p1Share = p2Retired ? shortfall * 0.5 : shortfall;
-      const p2Share = p2Retired ? shortfall * 0.5 : 0;
+    const p1ReceivingOAS = p1Benefits.oas > 0;
+    const p2ReceivingOAS = p2Benefits.oas > 0;
 
-      // Person 1's fixed taxable income (before any discretionary withdrawals)
-      const p1FixedTaxable = p1Employment + p1Benefits.cpp + p1Benefits.oas
-        + (totalRentalNet / (p2Age > 0 ? 2 : 1))
-        + (otherIncomeTotal / (p2Age > 0 ? 2 : 1));
-      const p1ReceivingOAS = p1Benefits.oas > 0;
+    while (iterations < maxIterations) {
+      p1Withdrawals = { rrif: p1RRIFMin, rrsp: 0, tfsa: 0, nonReg: 0 };
+      p2Withdrawals = { rrif: p2RRIFMin, rrsp: 0, tfsa: 0, nonReg: 0 };
+      p1MeltdownAmount = 0; p2MeltdownAmount = 0;
 
-      p1Withdrawals = suggestWithdrawalOrder(
-        p1Share + p1RRIFMin,
-        { rrsp: state.p1.rrspBalance, rrif: state.p1.rrifBalance, tfsa: state.p1.tfsaBalance, nonReg: state.p1.nonRegBalance },
-        p1FixedTaxable,
-        p1RRIFMin,
-        p1ReceivingOAS,
-        OAS.clawbackThreshold
-      );
+      if (p1Retired && requestedShortfall > 0) {
+        const p1Share = p2Retired ? requestedShortfall * 0.5 : requestedShortfall;
+        const p2Share = p2Retired ? requestedShortfall * 0.5 : 0;
 
-      const p1Provided = p1Withdrawals.rrif + p1Withdrawals.rrsp + p1Withdrawals.tfsa + p1Withdrawals.nonReg;
-      const p1Unmet = Math.max(0, (p1Share + p1RRIFMin) - p1Provided);
+        const p1FixedTaxable = p1Employment + p1Benefits.cpp + p1Benefits.oas + (totalRentalNet / (p2Age > 0 ? 2 : 1)) + (otherIncomeTotal / (p2Age > 0 ? 2 : 1));
 
-      if (p2Retired) {
-        const p2FixedTaxable = p2Employment + p2Benefits.cpp + p2Benefits.oas
-          + (totalRentalNet / 2)
-          + (otherIncomeTotal / 2);
-        const p2ReceivingOAS = p2Benefits.oas > 0;
-
-        p2Withdrawals = suggestWithdrawalOrder(
-          p2Share + p2RRIFMin + p1Unmet, // P2 covers P1's shortage
-          { rrsp: state.p2.rrspBalance, rrif: state.p2.rrifBalance, tfsa: state.p2.tfsaBalance, nonReg: state.p2.nonRegBalance },
-          p2FixedTaxable,
-          p2RRIFMin,
-          p2ReceivingOAS,
-          OAS.clawbackThreshold
+        p1Withdrawals = suggestWithdrawalOrder(
+          p1Share + p1RRIFMin,
+          { rrsp: state.p1.rrspBalance, rrif: state.p1.rrifBalance, tfsa: state.p1.tfsaBalance, nonReg: state.p1.nonRegBalance },
+          p1FixedTaxable, p1RRIFMin, p1ReceivingOAS, OAS.clawbackThreshold
         );
 
-        const p2Provided = p2Withdrawals.rrif + p2Withdrawals.rrsp + p2Withdrawals.tfsa + p2Withdrawals.nonReg;
-        const p2Unmet = Math.max(0, (p2Share + p2RRIFMin + p1Unmet) - p2Provided);
+        const p1Provided = p1Withdrawals.rrif + p1Withdrawals.rrsp + p1Withdrawals.tfsa + p1Withdrawals.nonReg;
+        const p1Unmet = Math.max(0, (p1Share + p1RRIFMin) - p1Provided);
 
-        // If P2 ran out of money, but P1 still has funds (p1Unmet was 0), ask P1 to cover P2's shortage
-        if (p2Unmet > 0 && p1Unmet === 0) {
-          const p1Extra = suggestWithdrawalOrder(
-            p2Unmet,
-            { 
-              rrsp: state.p1.rrspBalance - p1Withdrawals.rrsp, 
-              rrif: state.p1.rrifBalance - p1Withdrawals.rrif, 
-              tfsa: state.p1.tfsaBalance - p1Withdrawals.tfsa, 
-              nonReg: state.p1.nonRegBalance - p1Withdrawals.nonReg 
-            },
-            p1FixedTaxable + p1Withdrawals.rrsp + p1Withdrawals.rrif, // Update taxable income to include previous withdrawals
-            0, // RRIF min already met
-            p1ReceivingOAS,
-            OAS.clawbackThreshold
+        if (p2Retired) {
+          const p2FixedTaxable = p2Employment + p2Benefits.cpp + p2Benefits.oas + (totalRentalNet / 2) + (otherIncomeTotal / 2);
+
+          p2Withdrawals = suggestWithdrawalOrder(
+            p2Share + p2RRIFMin + p1Unmet, // Cross-spouse coverage
+            { rrsp: state.p2.rrspBalance, rrif: state.p2.rrifBalance, tfsa: state.p2.tfsaBalance, nonReg: state.p2.nonRegBalance },
+            p2FixedTaxable, p2RRIFMin, p2ReceivingOAS, OAS.clawbackThreshold
           );
-          
-          p1Withdrawals.rrif += p1Extra.rrif;
-          p1Withdrawals.rrsp += p1Extra.rrsp;
-          p1Withdrawals.tfsa += p1Extra.tfsa;
-          p1Withdrawals.nonReg += p1Extra.nonReg;
+
+          const p2Provided = p2Withdrawals.rrif + p2Withdrawals.rrsp + p2Withdrawals.tfsa + p2Withdrawals.nonReg;
+          const p2Unmet = Math.max(0, (p2Share + p2RRIFMin + p1Unmet) - p2Provided);
+
+          // If P2 ran out of money, ask P1 to cover P2's shortage
+          if (p2Unmet > 0 && p1Unmet === 0) {
+            const p1Extra = suggestWithdrawalOrder(
+              p2Unmet,
+              { rrsp: state.p1.rrspBalance - p1Withdrawals.rrsp, rrif: state.p1.rrifBalance - p1Withdrawals.rrif, tfsa: state.p1.tfsaBalance - p1Withdrawals.tfsa, nonReg: state.p1.nonRegBalance - p1Withdrawals.nonReg },
+              p1FixedTaxable + p1Withdrawals.rrsp + p1Withdrawals.rrif,
+              0, p1ReceivingOAS, OAS.clawbackThreshold
+            );
+            p1Withdrawals.rrif += p1Extra.rrif; p1Withdrawals.rrsp += p1Extra.rrsp; p1Withdrawals.tfsa += p1Extra.tfsa; p1Withdrawals.nonReg += p1Extra.nonReg;
+          }
         }
       }
+
+      // ── RRSP Meltdown Strategy ──
+      if (rrspMeltdown.enabled) {
+        if (p1Retired && !p1ReceivingOAS && state.p1.rrspBalance > 0) {
+          const p1CurrentTaxable = p1Employment + p1Benefits.cpp + (totalRentalNet / (p2Age > 0 ? 2 : 1)) + (otherIncomeTotal / (p2Age > 0 ? 2 : 1)) + p1Withdrawals.rrif + p1Withdrawals.rrsp;
+          const meltdownRoom = Math.max(0, rrspMeltdown.targetIncome - p1CurrentTaxable);
+          if (meltdownRoom > 0) {
+            p1MeltdownAmount = Math.min(meltdownRoom, state.p1.rrspBalance - p1Withdrawals.rrsp);
+            p1Withdrawals.rrsp += p1MeltdownAmount;
+          }
+        }
+        if (p2Retired && !p2ReceivingOAS && state.p2.rrspBalance > 0) {
+          const p2CurrentTaxable = p2Employment + p2Benefits.cpp + (totalRentalNet / 2) + (otherIncomeTotal / 2) + (p2Withdrawals.rrif || 0) + (p2Withdrawals.rrsp || 0);
+          const meltdownRoom = Math.max(0, rrspMeltdown.targetIncome - p2CurrentTaxable);
+          if (meltdownRoom > 0) {
+            p2MeltdownAmount = Math.min(meltdownRoom, state.p2.rrspBalance - p2Withdrawals.rrsp);
+            p2Withdrawals.rrsp += p2MeltdownAmount;
+          }
+        }
+      }
+
+      p1MeltdownToTFSA = p1MeltdownAmount > 0 ? Math.round(p1MeltdownAmount * 0.80) : 0;
+      p2MeltdownToTFSA = p2MeltdownAmount > 0 ? Math.round(p2MeltdownAmount * 0.80) : 0;
+
+      const p1ContributionsTmp = p1Retired ? { rrsp: 0, tfsa: p1MeltdownToTFSA, nonReg: 0 } : { rrsp: person1.rrspAnnualContribution || 0, tfsa: person1.tfsaAnnualContribution || 0, nonReg: person1.nonRegAnnualContribution || 0 };
+      p1NonRegTmp = projectNonRegistered(state.p1.nonRegBalance, state.p1.nonRegACB, p1Retired ? 0 : p1ContributionsTmp.nonReg, p1Withdrawals.nonReg, (person1.nonRegReturnRate ?? DEFAULTS.nominalReturnNonReg * 100) / 100, person1.nonRegAllocation || {});
+      
+      const p2ContributionsTmp = p2Retired ? { rrsp: 0, tfsa: p2MeltdownToTFSA, nonReg: 0 } : { rrsp: person2.rrspAnnualContribution || 0, tfsa: person2.tfsaAnnualContribution || 0, nonReg: person2.nonRegAnnualContribution || 0 };
+      p2NonRegTmp = p2Age > 0 ? projectNonRegistered(state.p2.nonRegBalance, state.p2.nonRegACB, p2Retired ? 0 : p2ContributionsTmp.nonReg, p2Withdrawals.nonReg, (person2.nonRegReturnRate ?? DEFAULTS.nominalReturnNonReg * 100) / 100, person2.nonRegAllocation || {}) : { taxableIncome: {} };
+
+      // ── Tax Calculation ──
+      let p1PensionIncome = p1Withdrawals.rrif;
+      let p2PensionIncome = p2Withdrawals.rrif;
+
+      if (pensionSplitting.enabled && p2Age > 0) {
+        const splitResult = calculatePensionSplitting(p1PensionIncome, p2PensionIncome, p1Employment + p1Benefits.cpp + p1Benefits.oas, p2Employment + p2Benefits.cpp + p2Benefits.oas, pensionSplitting.percent || 0.50, p1Age, p2Age, province);
+        p1PensionIncome = splitResult.person1PensionIncome;
+        p2PensionIncome = splitResult.person2PensionIncome;
+      }
+
+      p1Tax = calculateCombinedTax({
+        employmentIncome: p1Employment, rrspRrifIncome: p1PensionIncome + p1Withdrawals.rrsp,
+        rentalIncome: totalRentalNet / (p2Age > 0 ? 2 : 1), capitalGains: p1NonRegTmp.taxableIncome?.capitalGains || 0,
+        dividendsEligible: p1NonRegTmp.taxableIncome?.eligibleDividends || 0, dividendsNonEligible: p1NonRegTmp.taxableIncome?.nonEligibleDividends || 0,
+        otherIncome: (otherIncomeTotal / (p2Age > 0 ? 2 : 1)) + (p1NonRegTmp.taxableIncome?.interest || 0),
+        oasIncome: p1Benefits.oas, cppIncome: p1Benefits.cpp, rrspDeduction: p1Retired ? 0 : p1ContributionsTmp.rrsp,
+      }, province, p1Age);
+
+      if (p2Age > 0) {
+        p2Tax = calculateCombinedTax({
+          employmentIncome: p2Employment, rrspRrifIncome: p2PensionIncome + p2Withdrawals.rrsp,
+          rentalIncome: totalRentalNet / 2, capitalGains: p2NonRegTmp.taxableIncome?.capitalGains || 0,
+          dividendsEligible: p2NonRegTmp.taxableIncome?.eligibleDividends || 0, dividendsNonEligible: p2NonRegTmp.taxableIncome?.nonEligibleDividends || 0,
+          otherIncome: (otherIncomeTotal / 2) + (p2NonRegTmp.taxableIncome?.interest || 0),
+          oasIncome: p2Benefits.oas, cppIncome: p2Benefits.cpp, rrspDeduction: p2Retired ? 0 : p2ContributionsTmp.rrsp,
+        }, province, p2Age);
+      } else {
+        p2Tax = { totalTax: 0, afterTaxIncome: 0, effectiveRate: 0 };
+      }
+
+      householdPreTax = p1Employment + p2Employment + p1Benefits.cpp + p1Benefits.oas + p2Benefits.cpp + p2Benefits.oas + p1Withdrawals.rrif + p2Withdrawals.rrif + p1Withdrawals.rrsp + p2Withdrawals.rrsp + p1Withdrawals.tfsa + p2Withdrawals.tfsa + p1Withdrawals.nonReg + p2Withdrawals.nonReg + totalRentalNet + otherIncomeTotal;
+      householdTax = p1Tax.totalTax + p2Tax.totalTax;
+      householdAfterTax = householdPreTax - householdTax;
+      
+      // True surplus for spending removes the mandatory meltdown reinvestments
+      surplus = (householdAfterTax - p1MeltdownToTFSA - p2MeltdownToTFSA) - targetSpendingNominal;
+
+      if (Math.abs(surplus) <= 50 || (!p1Retired && !p2Retired)) break;
+
+      if (surplus > 50) {
+        if (requestedShortfall <= 0) break; // Cannot reduce further (fixed income covers it)
+        requestedShortfall = Math.max(0, requestedShortfall - surplus);
+      } else {
+        requestedShortfall += Math.abs(surplus); // Increase request exactly by tax leakage
+      }
+      iterations++;
     }
 
-    // ── RRSP Meltdown Strategy (Early Retirement Gap Years) ───────────────
-    // If enabled and person is retired but NOT yet receiving OAS,
-    // proactively withdraw extra RRSP/RRIF to fill low tax brackets.
-    // This reduces the balance that will face forced RRIF minimums at 71.
-    let p1MeltdownAmount = 0;
-    let p2MeltdownAmount = 0;
-
-    if (rrspMeltdown.enabled) {
-      // Person 1 meltdown
-      if (p1Retired && p1Benefits.oas === 0 && state.p1.rrspBalance > 0) {
-        const p1CurrentTaxable = p1Employment + p1Benefits.cpp
-          + (totalRentalNet / (p2Age > 0 ? 2 : 1))
-          + (otherIncomeTotal / (p2Age > 0 ? 2 : 1))
-          + p1Withdrawals.rrif + p1Withdrawals.rrsp;
-
-        const meltdownRoom = Math.max(0, rrspMeltdown.targetIncome - p1CurrentTaxable);
-        if (meltdownRoom > 0) {
-          p1MeltdownAmount = Math.min(meltdownRoom, state.p1.rrspBalance);
-          p1Withdrawals.rrsp += p1MeltdownAmount;
-        }
-      }
-
-      // Person 2 meltdown
-      if (p2Retired && p2Benefits.oas === 0 && state.p2.rrspBalance > 0) {
-        const p2CurrentTaxable = p2Employment + p2Benefits.cpp
-          + (totalRentalNet / 2)
-          + (otherIncomeTotal / 2)
-          + (p2Withdrawals.rrif || 0) + (p2Withdrawals.rrsp || 0);
-
-        const meltdownRoom = Math.max(0, rrspMeltdown.targetIncome - p2CurrentTaxable);
-        if (meltdownRoom > 0) {
-          p2MeltdownAmount = Math.min(meltdownRoom, state.p2.rrspBalance);
-          p2Withdrawals.rrsp += p2MeltdownAmount;
-        }
-      }
-    }
-
-    // ── Apply Account Projections ─────────────────────────────────────────────
-    // Person 1 accounts
-    // After-tax meltdown proceeds go to TFSA (best shelter for reinvestment)
-    const p1MeltdownToTFSA = p1MeltdownAmount > 0
-      ? Math.round(p1MeltdownAmount * (1 - 0.20))  // ~20% tax on low-bracket meltdown
-      : 0;
-    const p2MeltdownToTFSA = p2MeltdownAmount > 0
-      ? Math.round(p2MeltdownAmount * (1 - 0.20))
-      : 0;
-
-    const p1Contributions = p1Retired ? { rrsp: 0, tfsa: p1MeltdownToTFSA, nonReg: 0 } : {
-      rrsp: (person1.rrspAnnualContribution || 0),
-      tfsa: (person1.tfsaAnnualContribution || 0),
-      nonReg: (person1.nonRegAnnualContribution || 0),
-    };
-
-    // RRSP → RRIF conversion
+    // ── Apply Final Account Projections ──
+    const p1Contributions = p1Retired ? { rrsp: 0, tfsa: p1MeltdownToTFSA, nonReg: 0 } : { rrsp: person1.rrspAnnualContribution || 0, tfsa: person1.tfsaAnnualContribution || 0, nonReg: person1.nonRegAnnualContribution || 0 };
+    
     if (shouldConvertToRRIF(p1Age) && state.p1.rrspBalance > 0) {
       const converted = convertRRSPtoRRIF(state.p1.rrspBalance);
-      state.p1.rrifBalance += converted.rrifBalance;
-      state.p1.rrspBalance = 0;
+      state.p1.rrifBalance += converted.rrifBalance; state.p1.rrspBalance = 0;
     }
 
-    // Project Person 1's accounts
-    const p1RRSP = projectRRSP(
-      state.p1.rrspBalance,
-      p1Retired ? 0 : p1Contributions.rrsp,
-      p1Withdrawals.rrsp,
-      (person1.rrspReturnRate ?? DEFAULTS.nominalReturnRRSP * 100) / 100
-    );
+    const p1RRSP = projectRRSP(state.p1.rrspBalance, p1Retired ? 0 : p1Contributions.rrsp, p1Withdrawals.rrsp, (person1.rrspReturnRate ?? DEFAULTS.nominalReturnRRSP * 100) / 100);
+    const p1RRIF = state.p1.rrifBalance > 0 ? projectRRIF(state.p1.rrifBalance, p1Age, p2Age > 0 ? p2Age : p1Age, person1.useSpouseAgeForRRIF || false, p1Withdrawals.rrif, (person1.rrspReturnRate ?? DEFAULTS.nominalReturnRRSP * 100) / 100) : { newBalance: 0, growth: 0, withdrawal: 0 };
+    const p1TFSA = projectTFSA(state.p1.tfsaBalance, p1Contributions.tfsa, p1Withdrawals.tfsa, (person1.tfsaReturnRate ?? DEFAULTS.nominalReturnTFSA * 100) / 100);
+    const p1NonReg = p1NonRegTmp;
 
-    const p1RRIF = state.p1.rrifBalance > 0
-      ? projectRRIF(
-          state.p1.rrifBalance, p1Age,
-          p2Age > 0 ? p2Age : p1Age,
-          person1.useSpouseAgeForRRIF || false,
-          p1Withdrawals.rrif,
-          (person1.rrspReturnRate ?? DEFAULTS.nominalReturnRRSP * 100) / 100
-        )
-      : { newBalance: 0, growth: 0, withdrawal: 0, minimumWithdrawal: 0 };
+    state.p1.rrspBalance = p1RRSP.newBalance; state.p1.rrifBalance = p1RRIF.newBalance; state.p1.tfsaBalance = p1TFSA.newBalance; state.p1.nonRegBalance = p1NonReg.newBalance; state.p1.nonRegACB = p1NonReg.newACB;
 
-    const p1TFSA = projectTFSA(
-      state.p1.tfsaBalance,
-      p1Contributions.tfsa,
-      p1Withdrawals.tfsa,
-      (person1.tfsaReturnRate ?? DEFAULTS.nominalReturnTFSA * 100) / 100
-    );
-
-    const p1NonReg = projectNonRegistered(
-      state.p1.nonRegBalance,
-      state.p1.nonRegACB,
-      p1Retired ? 0 : p1Contributions.nonReg,
-      p1Withdrawals.nonReg,
-      (person1.nonRegReturnRate ?? DEFAULTS.nominalReturnNonReg * 100) / 100,
-      person1.nonRegAllocation || {}
-    );
-
-    // Update Person 1 state
-    state.p1.rrspBalance = p1RRSP.newBalance;
-    state.p1.rrifBalance = p1RRIF.newBalance;
-    state.p1.tfsaBalance = p1TFSA.newBalance;
-    state.p1.nonRegBalance = p1NonReg.newBalance;
-    state.p1.nonRegACB = p1NonReg.newACB;
-
-    // Person 2 accounts (similar)
+    let p2Contributions = { rrsp: 0, tfsa: 0, nonReg: 0 };
     if (p2Age > 0) {
+      p2Contributions = p2Retired ? { rrsp: 0, tfsa: p2MeltdownToTFSA, nonReg: 0 } : { rrsp: person2.rrspAnnualContribution || 0, tfsa: person2.tfsaAnnualContribution || 0, nonReg: person2.nonRegAnnualContribution || 0 };
       if (shouldConvertToRRIF(p2Age) && state.p2.rrspBalance > 0) {
         const converted = convertRRSPtoRRIF(state.p2.rrspBalance);
-        state.p2.rrifBalance += converted.rrifBalance;
-        state.p2.rrspBalance = 0;
+        state.p2.rrifBalance += converted.rrifBalance; state.p2.rrspBalance = 0;
       }
+      const p2RRSP = projectRRSP(state.p2.rrspBalance, p2Retired ? 0 : p2Contributions.rrsp, p2Withdrawals.rrsp, (person2.rrspReturnRate ?? DEFAULTS.nominalReturnRRSP * 100) / 100);
+      const p2RRIF = state.p2.rrifBalance > 0 ? projectRRIF(state.p2.rrifBalance, p2Age, p1Age, person2.useSpouseAgeForRRIF || false, p2Withdrawals.rrif, (person2.rrspReturnRate ?? DEFAULTS.nominalReturnRRSP * 100) / 100) : { newBalance: 0, growth: 0, withdrawal: 0 };
+      const p2TFSA = projectTFSA(state.p2.tfsaBalance, p2Contributions.tfsa, p2Withdrawals.tfsa, (person2.tfsaReturnRate ?? DEFAULTS.nominalReturnTFSA * 100) / 100);
+      const p2NonReg = p2NonRegTmp;
 
-      const p2Contributions = p2Retired ? { rrsp: 0, tfsa: p2MeltdownToTFSA, nonReg: 0 } : {
-        rrsp: (person2.rrspAnnualContribution || 0),
-        tfsa: (person2.tfsaAnnualContribution || 0),
-        nonReg: (person2.nonRegAnnualContribution || 0),
-      };
-
-      const p2RRSP = projectRRSP(
-        state.p2.rrspBalance,
-        p2Retired ? 0 : p2Contributions.rrsp,
-        p2Withdrawals.rrsp,
-        (person2.rrspReturnRate ?? DEFAULTS.nominalReturnRRSP * 100) / 100
-      );
-
-      const p2RRIF = state.p2.rrifBalance > 0
-        ? projectRRIF(
-            state.p2.rrifBalance, p2Age,
-            p1Age,
-            person2.useSpouseAgeForRRIF || false,
-            p2Withdrawals.rrif,
-            (person2.rrspReturnRate ?? DEFAULTS.nominalReturnRRSP * 100) / 100
-          )
-        : { newBalance: 0, growth: 0, withdrawal: 0, minimumWithdrawal: 0 };
-
-      const p2TFSA = projectTFSA(
-        state.p2.tfsaBalance,
-        p2Contributions.tfsa,
-        p2Withdrawals.tfsa,
-        (person2.tfsaReturnRate ?? DEFAULTS.nominalReturnTFSA * 100) / 100
-      );
-
-      const p2NonReg = projectNonRegistered(
-        state.p2.nonRegBalance,
-        state.p2.nonRegACB,
-        p2Retired ? 0 : p2Contributions.nonReg,
-        p2Withdrawals.nonReg,
-        (person2.nonRegReturnRate ?? DEFAULTS.nominalReturnNonReg * 100) / 100,
-        person2.nonRegAllocation || {}
-      );
-
-      state.p2.rrspBalance = p2RRSP.newBalance;
-      state.p2.rrifBalance = p2RRIF.newBalance;
-      state.p2.tfsaBalance = p2TFSA.newBalance;
-      state.p2.nonRegBalance = p2NonReg.newBalance;
-      state.p2.nonRegACB = p2NonReg.newACB;
+      state.p2.rrspBalance = p2RRSP.newBalance; state.p2.rrifBalance = p2RRIF.newBalance; state.p2.tfsaBalance = p2TFSA.newBalance; state.p2.nonRegBalance = p2NonReg.newBalance; state.p2.nonRegACB = p2NonReg.newACB;
     }
 
-    // ── Tax Calculation ───────────────────────────────────────────────────────
-    // Person 1 income breakdown for tax
-    let p1PensionIncome = p1RRIF.withdrawal + (p1Retired ? 0 : 0);
-    let p2PensionIncome = p2Age > 0 ? (p2Withdrawals.rrif || 0) : 0;
-
-    // Apply pension income splitting if enabled
-    if (pensionSplitting.enabled && p2Age > 0) {
-      const splitResult = calculatePensionSplitting(
-        p1PensionIncome, p2PensionIncome,
-        p1Employment + p1Benefits.cpp + p1Benefits.oas,
-        p2Employment + p2Benefits.cpp + p2Benefits.oas,
-        pensionSplitting.percent || 0.50,
-        p1Age, p2Age, province
-      );
-      p1PensionIncome = splitResult.person1PensionIncome;
-      p2PensionIncome = splitResult.person2PensionIncome;
-    }
-
-    const p1Tax = calculateCombinedTax({
-      employmentIncome: p1Employment,
-      rrspRrifIncome: p1PensionIncome + p1Withdrawals.rrsp,
-      rentalIncome: totalRentalNet / (p2Age > 0 ? 2 : 1),
-      capitalGains: p1NonReg.taxableIncome?.capitalGains || 0,
-      dividendsEligible: p1NonReg.taxableIncome?.eligibleDividends || 0,
-      dividendsNonEligible: p1NonReg.taxableIncome?.nonEligibleDividends || 0,
-      otherIncome: otherIncomeTotal / (p2Age > 0 ? 2 : 1) + (p1NonReg.taxableIncome?.interest || 0),
-      oasIncome: p1Benefits.oas,
-      cppIncome: p1Benefits.cpp,
-      rrspDeduction: p1Retired ? 0 : p1Contributions.rrsp,
-    }, province, p1Age);
-
-    let p2Tax = { totalTax: 0, afterTaxIncome: 0, effectiveRate: 0 };
-    if (p2Age > 0) {
-      p2Tax = calculateCombinedTax({
-        employmentIncome: p2Employment,
-        rrspRrifIncome: p2PensionIncome + (p2Withdrawals.rrsp || 0),
-        rentalIncome: totalRentalNet / 2,
-        capitalGains: 0,
-        dividendsEligible: 0, dividendsNonEligible: 0,
-        otherIncome: otherIncomeTotal / 2,
-        oasIncome: p2Benefits.oas,
-        cppIncome: p2Benefits.cpp,
-        rrspDeduction: p2Retired ? 0 : (person2.rrspAnnualContribution || 0),
-      }, province, p2Age);
-    }
-
-    // ── Total After-Tax Household Income & Surplus ────────────────────────────
-    const householdPreTax = p1Employment + p2Employment
-      + p1Benefits.cpp + p1Benefits.oas + p2Benefits.cpp + p2Benefits.oas
-      + p1RRIF.withdrawal + (p2Withdrawals.rrif || 0)
-      + p1Withdrawals.rrsp + (p2Withdrawals.rrsp || 0)
-      + p1Withdrawals.tfsa + (p2Withdrawals.tfsa || 0)
-      + p1Withdrawals.nonReg + (p2Withdrawals.nonReg || 0)
-      + totalRentalNet + otherIncomeTotal;
-
-    const householdTax = p1Tax.totalTax + p2Tax.totalTax;
-    const householdAfterTax = householdPreTax - householdTax;
-    const surplus = householdAfterTax - targetSpendingNominal;
-
-    // ── Reinvest Surplus ──────────────────────────────────────────────────────
+    // ── Reinvest True Surplus ──
     if (p1Retired && surplus > 0) {
-      // Due to the 30% tax gross-up estimate on withdrawals, the engine often 
-      // over-withdraws to ensure target spending is met. Any resulting surplus 
-      // is reinvested back into the non-registered account as liquid cash.
+      // With the iterative tax solver, surplus only occurs if mandatory income 
+      // (fixed income + RRIF minimums) naturally exceeds the target spending.
+      // In this case, the excess cash flow is reinvested into the Non-Registered accounts.
       if (p2Age > 0) {
         state.p1.nonRegBalance += surplus / 2;
         state.p1.nonRegACB += surplus / 2;
