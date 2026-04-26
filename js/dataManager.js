@@ -255,13 +255,17 @@ export function exportToJSON(data, filename = 'retirement-plan.json') {
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
+  link.style.display = 'none';
   
   // Append to body (required for Firefox)
   document.body.appendChild(link);
   link.click();
-  document.body.removeChild(link);
-
-  URL.revokeObjectURL(url);
+  
+  // Defer removal to ensure Safari processes the click
+  setTimeout(() => {
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }, 100);
 }
 
 /**
