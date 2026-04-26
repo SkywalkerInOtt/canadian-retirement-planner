@@ -152,6 +152,26 @@ The dashboard shows:
 
 **Year-by-Year Table** — Scrollable table with every year's detailed breakdown.
 
+### 🧠 Intelligent Tax & Withdrawal Strategies
+
+The engine automatically applies several advanced Canadian tax strategies to maximize your after-tax income and preserve your net worth:
+
+1. **OAS Clawback Protection (Age 65+)**
+   - The engine monitors the Old Age Security (OAS) recovery tax threshold (e.g., $93,454 in 2026).
+   - Once receiving OAS, the engine actively **caps taxable withdrawals** (like RRSP/RRIF) to stay below this limit, filling any remaining spending shortfall with tax-free TFSA or non-registered funds.
+
+2. **Smart Withdrawal Hierarchy**
+   - **Before 65 (No OAS):** Draws down RRSP/RRIF aggressively before touching Non-Registered or TFSA. This reduces the balance before forced RRIF minimums begin at age 71.
+   - **After 65 (Receiving OAS):** RRIF minimums → RRSP/RRIF (capped at OAS threshold) → Non-Registered → TFSA → RRSP (only if absolutely necessary).
+
+3. **🔥 RRSP Meltdown Strategy (Early Retirement)**
+   - If you retire before 65, you have "gap years" with very low income before CPP/OAS kicks in.
+   - You can enable the **RRSP Meltdown** on the Strategy tab to proactively withdraw extra RRSP funds to fill up low tax brackets (e.g., the lowest 14% federal bracket).
+   - The after-tax proceeds are automatically "reinvested" into your TFSA, shielding future growth from taxes and drastically reducing your future mandatory RRIF withdrawals.
+
+4. **Pension Income Splitting**
+   - Enable this on the Strategy tab to split up to 50% of eligible pension income (including RRIF withdrawals at age 65+) with your spouse, lowering your combined household tax bill.
+
 ### 💾 Saving & Loading Your Plan
 
 - **Save**: Click the purple **Save** button → downloads a `.json` file
