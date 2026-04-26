@@ -789,7 +789,7 @@ input[type="number"]::-webkit-outer-spin-button {
 /* ─── Toast Notifications ────────────────────────────────────────────────────── */
 #toast-container {
   position: fixed;
-  top: var(--space-lg);
+  bottom: var(--space-lg);
   right: var(--space-lg);
   z-index: 9999;
   display: flex;
