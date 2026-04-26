@@ -25,7 +25,7 @@ document.addEventListener('DOMContentLoaded', () => {
   bindRentalPropertyEvents();
   bindOtherIncomeEvents();
   populateFormFromData();
-  showToast('Welcome! Enter your information and click "Run Projection" to see results.', 'info');
+  // Removed unnecessary welcome toast
 });
 
 // ─── Tab Navigation ───────────────────────────────────────────────────────────
@@ -103,7 +103,7 @@ function bindSaveLoadEvents() {
     collectFormData();
     const name = planData.person1?.name || 'retirement';
     exportToJSON(planData, `${name.replace(/\s+/g, '_')}_plan.json`);
-    showToast('Plan saved! Check your downloads.', 'success');
+    // Removed unnecessary save toast
   });
 
   // Load button
@@ -129,7 +129,7 @@ function bindSaveLoadEvents() {
       const versions = result.migrations.map(m => `${m.from} → ${m.to}`).join(', ');
       showToast(`Data migrated from older format (${versions}). Please review your settings.`, 'warning');
     } else {
-      showToast('Plan loaded successfully!', 'success');
+      // Removed unnecessary load toast
     }
 
     // Reset file input
@@ -145,7 +145,7 @@ function bindSaveLoadEvents() {
       projectionResults = null;
       document.getElementById('results-summary')?.classList.add('hidden');
       document.getElementById('results-table-body')?.replaceChildren();
-      showToast('New plan created.', 'info');
+      // Removed unnecessary new plan toast
     }
   });
 
@@ -172,7 +172,7 @@ function bindSaveLoadEvents() {
       }
       planData = result.data;
       populateFormFromData();
-      showToast('Plan loaded from dropped file!', 'success');
+      // Removed unnecessary drop toast
     });
   }
 }
@@ -520,7 +520,7 @@ function runAndRenderProjection() {
   try {
     projectionResults = runProjection(planData);
     renderResults(projectionResults);
-    showToast('Projection updated!', 'success');
+    // Removed unnecessary success toast
   } catch (err) {
     console.error('Projection error:', err);
     showToast(`Projection error: ${err.message}`, 'error');
