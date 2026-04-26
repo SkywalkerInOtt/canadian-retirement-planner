@@ -159,14 +159,19 @@ export function projectNonRegistered(balance, acb, contribution, withdrawal, ret
 
 /**
  * Determine optimal withdrawal order for retirement.
- * General strategy: Non-registered first, then RRIF/RRSP, then TFSA last.
- * TFSA is most tax-efficient to withdraw last.
  *
- * @param {number} amountNeeded — After-tax income needed
+ * Canadian best-practice strategy:
+ *   1. RRIF minimum (mandatory — no choice)
+ *   2. RRSP / additional RRIF (100% taxable, but draw down early to avoid
+ *      large forced RRIF minimums at 71+ that push into high brackets)
+ *   3. Non-Registered (favorable tax treatment — only capital gains portion
+ *      at 50% inclusion, dividends get DTC; annual income already taxed)
+ *   4. TFSA last (completely tax-free; preserve this shelter as long as possible)
+ *
+ * @param {number} amountNeeded — Total withdrawal needed
  * @param {object} balances — { rrsp, rrif, tfsa, nonReg }
  * @param {number} otherIncome — CPP + OAS + pension + rental (pre-tax)
- * @param {number} province
- * @param {number} age
+ * @param {number} rrifMinWithdrawal — Mandatory RRIF minimum for the year
  * @returns {object} Recommended withdrawals from each account
  */
 export function suggestWithdrawalOrder(amountNeeded, balances, otherIncome, rrifMinWithdrawal = 0) {
@@ -187,16 +192,8 @@ export function suggestWithdrawalOrder(amountNeeded, balances, otherIncome, rrif
 
   if (remaining <= 0) return withdrawals;
 
-  // 2. Non-registered (taxed but at favorable rates if capital gains/dividends)
-  if (balances.nonReg > 0) {
-    const nonRegWithdrawal = Math.min(remaining, balances.nonReg);
-    withdrawals.nonReg = nonRegWithdrawal;
-    remaining -= nonRegWithdrawal;
-  }
-
-  if (remaining <= 0) return withdrawals;
-
-  // 3. Additional RRIF/RRSP (fully taxable)
+  // 2. RRSP / additional RRIF — draw down registered money first
+  //    to reduce future forced RRIF minimums at 71+
   const rrifAvailable = balances.rrif - withdrawals.rrif;
   if (rrifAvailable > 0) {
     const rrifExtra = Math.min(remaining, rrifAvailable);
@@ -214,7 +211,17 @@ export function suggestWithdrawalOrder(amountNeeded, balances, otherIncome, rrif
 
   if (remaining <= 0) return withdrawals;
 
-  // 4. TFSA (last resort, completely tax-free)
+  // 3. Non-registered (taxed at favorable rates — capital gains 50%
+  //    inclusion, eligible dividends get DTC)
+  if (balances.nonReg > 0) {
+    const nonRegWithdrawal = Math.min(remaining, balances.nonReg);
+    withdrawals.nonReg = nonRegWithdrawal;
+    remaining -= nonRegWithdrawal;
+  }
+
+  if (remaining <= 0) return withdrawals;
+
+  // 4. TFSA last — completely tax-free, preserve this shelter as long as possible
   if (balances.tfsa > 0) {
     const tfsaWithdrawal = Math.min(remaining, balances.tfsa);
     withdrawals.tfsa = tfsaWithdrawal;
@@ -223,3 +230,4 @@ export function suggestWithdrawalOrder(amountNeeded, balances, otherIncome, rrif
 
   return withdrawals;
 }
+
