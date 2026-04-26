@@ -6,11 +6,29 @@ A **free, privacy-first retirement planning tool** for Canadian families. Plan y
 
 ---
 
+## Get the Code
+
+### Option A: Clone with Git (recommended)
+```bash
+git clone https://github.com/YOUR_USERNAME/canadian-retirement-planner.git
+cd canadian-retirement-planner
+```
+
+### Option B: Download ZIP from GitHub
+1. Go to your repo → click the green **Code** button → **Download ZIP**
+2. Unzip the file and open the folder
+
+### Option C: Fork it
+Click **Fork** on GitHub to create your own copy, then clone your fork.
+
+---
+
 ## Quick Start
 
 ```bash
-# Option 1: Python (built-in)
 cd canadian-retirement-planner
+
+# Option 1: Python (built-in on macOS/Linux)
 python3 -m http.server 8765
 # Open http://localhost:8765
 
@@ -18,9 +36,21 @@ python3 -m http.server 8765
 npx -y serve .
 # Open the URL shown
 
-# Option 3: Just open index.html directly in your browser
+# Option 3: Just open the file directly
 open index.html
 ```
+
+### 🌐 Host on GitHub Pages (free, public URL)
+
+No server needed — GitHub can host it for you:
+
+1. Push your code to GitHub (see [Version Control Guide](#version-control-guide) below)
+2. Go to **Settings → Pages** in your GitHub repo
+3. Under **Source**, select **Deploy from a branch**
+4. Choose **main** branch, **/ (root)** folder, click **Save**
+5. Your planner will be live at `https://YOUR_USERNAME.github.io/canadian-retirement-planner/`
+
+> 🔒 Even on GitHub Pages, your data stays in your browser. The site is just static HTML/JS — no server processing.
 
 ---
 
