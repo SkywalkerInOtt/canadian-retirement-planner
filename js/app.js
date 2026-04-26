@@ -99,11 +99,20 @@ function updateSliderDisplay(slider) {
 // ─── Save / Load Events ──────────────────────────────────────────────────────
 function bindSaveLoadEvents() {
   // Save button
-  document.getElementById('btn-save')?.addEventListener('click', () => {
+  document.getElementById('btn-save')?.addEventListener('click', async (e) => {
     collectFormData();
     const name = planData.person1?.name || 'retirement';
-    exportToJSON(planData, `${name.replace(/\s+/g, '_')}_plan.json`);
-    // Removed unnecessary save toast
+    await exportToJSON(planData, `${name.replace(/\s+/g, '_')}_plan.json`);
+    
+    // Inline button feedback
+    const btn = e.currentTarget;
+    const originalHTML = btn.innerHTML;
+    btn.innerHTML = '✓ Saved';
+    btn.classList.add('btn-success');
+    setTimeout(() => {
+      btn.innerHTML = originalHTML;
+      btn.classList.remove('btn-success');
+    }, 2000);
   });
 
   // Load button
@@ -129,7 +138,17 @@ function bindSaveLoadEvents() {
       const versions = result.migrations.map(m => `${m.from} → ${m.to}`).join(', ');
       showToast(`Data migrated from older format (${versions}). Please review your settings.`, 'warning');
     } else {
-      // Removed unnecessary load toast
+      // Inline button feedback
+      const btn = document.getElementById('btn-load');
+      if (btn) {
+        const originalHTML = btn.innerHTML;
+        btn.innerHTML = '✓ Loaded';
+        btn.classList.add('btn-success');
+        setTimeout(() => {
+          btn.innerHTML = originalHTML;
+          btn.classList.remove('btn-success');
+        }, 2000);
+      }
     }
 
     // Reset file input
