@@ -244,27 +244,49 @@ function deepMerge(source, target) {
  * @param {object} data — Plan data
  * @param {string} filename — Filename for download
  */
-export function exportToJSON(data, filename = 'retirement-plan.json') {
+export async function exportToJSON(data, filename = 'retirement-plan.json') {
   data.lastModified = new Date().toISOString();
   data.version = SCHEMA_VERSION;
 
   const jsonStr = JSON.stringify(data, null, 2);
-  const url = 'data:application/json;charset=utf-8,' + encodeURIComponent(jsonStr);
 
+  // Modern browsers (Chrome/Edge/Chromium WebViews) - Native Save As dialog
+  if (window.showSaveFilePicker) {
+    try {
+      const handle = await window.showSaveFilePicker({
+        suggestedName: filename,
+        types: [{
+          description: 'JSON File',
+          accept: { 'application/json': ['.json'] },
+        }],
+      });
+      const writable = await handle.createWritable();
+      await writable.write(jsonStr);
+      await writable.close();
+      return; // Success!
+    } catch (err) {
+      // If user cancelled, just return. Otherwise, fall back.
+      if (err.name === 'AbortError') return;
+      console.warn('File System API failed, falling back to link click...', err);
+    }
+  }
+
+  // Fallback for Firefox / Safari / older browsers
+  const blob = new Blob([jsonStr], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
   link.style.display = 'none';
   
-  // Append to body (required for Firefox)
   document.body.appendChild(link);
   link.click();
   
-  // Defer removal to ensure Safari processes the click and filename
   setTimeout(() => {
     if (document.body.contains(link)) {
       document.body.removeChild(link);
     }
+    URL.revokeObjectURL(url);
   }, 2000);
 }
 
