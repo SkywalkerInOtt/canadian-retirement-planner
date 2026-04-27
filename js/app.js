@@ -623,31 +623,62 @@ function renderYearByYearTable(yearByYear) {
     const deficit = row.surplus < 0;
     if (deficit) tr.classList.add('deficit-row');
 
+    const hasP2 = !!row.person2Age;
+
     const govBenefits = row.person1CPP + row.person2CPP + row.person1OAS + row.person2OAS;
+    const p1GovBenefits = row.person1CPP + row.person1OAS;
+    const p2GovBenefits = row.person2CPP + row.person2OAS;
+
     const otherIncome = row.rentalNetIncome + row.otherIncome;
-    const rrspWithdrawal = row.person1RRIFWithdrawal + row.person2RRIFWithdrawal + row.person1RRSPWithdrawal + row.person2RRSPWithdrawal;
+    
+    const p1RRSP = row.person1RRIFWithdrawal + row.person1RRSPWithdrawal;
+    const p2RRSP = row.person2RRIFWithdrawal + row.person2RRSPWithdrawal;
+    const rrspWithdrawal = p1RRSP + p2RRSP;
+    
     const tfsaWithdrawal = row.person1TFSAWithdrawal + row.person2TFSAWithdrawal;
     const nonRegWithdrawal = row.person1NonRegWithdrawal + row.person2NonRegWithdrawal;
     
     const oasClawback = row.person1OASClawback + row.person2OASClawback;
     const clawbackHtml = oasClawback > 0 
-      ? `<span style="color: #fb7185; font-weight: bold;" title="OAS Clawback Tax">! ${formatCurrency(oasClawback)}</span>` 
+      ? `<span style="color: #fb7185; font-weight: bold;" title="OAS Clawback Tax">! ${formatCurrency(oasClawback)}</span>
+         ${formatSplit(row.person1OASClawback, row.person2OASClawback, hasP2)}` 
       : '<span style="color: rgba(255,255,255,0.2);">-</span>';
+
+    const p1Tax = row.person1Tax - row.person1OASClawback;
+    const p2Tax = row.person2Tax - row.person2OASClawback;
 
     tr.innerHTML = `
       <td>${row.year}</td>
       <td style="border-right: 1px solid rgba(255,255,255,0.1);">${row.person1Age}${row.person2Age ? ' / ' + row.person2Age : ''}</td>
       
-      <td class="currency">${formatCurrency(row.person1Employment + row.person2Employment)}</td>
-      <td class="currency">${formatCurrency(govBenefits)}</td>
+      <td class="currency">
+        ${formatCurrency(row.person1Employment + row.person2Employment)}
+        ${formatSplit(row.person1Employment, row.person2Employment, hasP2)}
+      </td>
+      <td class="currency">
+        ${formatCurrency(govBenefits)}
+        ${formatSplit(p1GovBenefits, p2GovBenefits, hasP2)}
+      </td>
       <td class="currency" style="border-right: 1px solid rgba(255,255,255,0.1);">${formatCurrency(otherIncome)}</td>
       
-      <td class="currency">${formatCurrency(rrspWithdrawal)}</td>
-      <td class="currency">${formatCurrency(tfsaWithdrawal)}</td>
-      <td class="currency">${formatCurrency(nonRegWithdrawal)}</td>
+      <td class="currency">
+        ${formatCurrency(rrspWithdrawal)}
+        ${formatSplit(p1RRSP, p2RRSP, hasP2)}
+      </td>
+      <td class="currency">
+        ${formatCurrency(tfsaWithdrawal)}
+        ${formatSplit(row.person1TFSAWithdrawal, row.person2TFSAWithdrawal, hasP2)}
+      </td>
+      <td class="currency">
+        ${formatCurrency(nonRegWithdrawal)}
+        ${formatSplit(row.person1NonRegWithdrawal, row.person2NonRegWithdrawal, hasP2)}
+      </td>
       <td class="currency" style="border-right: 1px solid rgba(255,255,255,0.1); ${row.meltdownToTFSA > 0 ? 'color: #34d399; font-weight: 500;' : 'color: rgba(255,255,255,0.2);'}">${row.meltdownToTFSA > 0 ? formatCurrency(row.meltdownToTFSA) : '-'}</td>
       
-      <td class="currency">${formatCurrency(row.householdTax - oasClawback)}</td>
+      <td class="currency">
+        ${formatCurrency(row.householdTax - oasClawback)}
+        ${formatSplit(p1Tax, p2Tax, hasP2)}
+      </td>
       <td class="currency" style="border-right: 1px solid rgba(255,255,255,0.1);">${clawbackHtml}</td>
       
       <td class="currency ${deficit ? 'text-danger' : ''}" style="font-weight: 500;">${formatCurrency(row.netSpendable)}</td>
@@ -691,6 +722,18 @@ function setTextContent(id, text) {
 function formatCurrency(amount) {
   if (amount === undefined || amount === null || isNaN(amount)) return '$0';
   return '$' + Math.round(amount).toLocaleString('en-CA');
+}
+
+function formatShortCurrency(amount) {
+  if (amount === undefined || amount === null || isNaN(amount) || amount === 0) return '$0';
+  if (Math.abs(amount) >= 1000) return '$' + Math.round(amount / 1000) + 'k';
+  return '$' + Math.round(amount);
+}
+
+function formatSplit(p1, p2, hasP2) {
+  if (!hasP2) return '';
+  if (p1 === 0 && p2 === 0) return '';
+  return `<div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px; white-space: nowrap; font-weight: normal;">P1: ${formatShortCurrency(p1)} <span style="opacity:0.3">|</span> P2: ${formatShortCurrency(p2)}</div>`;
 }
 
 // ─── Toast Notifications ──────────────────────────────────────────────────────
