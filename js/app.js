@@ -236,6 +236,7 @@ function collectPersonData(prefix, person) {
 
   person.tfsaBalance = getNum(`${prefix}-tfsa-balance`);
   person.tfsaAnnualContribution = getNum(`${prefix}-tfsa-contribution`);
+  person.tfsaContributionRoom = getNum(`${prefix}-tfsa-room`);
   person.tfsaReturnRate = getNum(`${prefix}-tfsa-return`);
 
   person.nonRegBalance = getNum(`${prefix}-nonreg-balance`);
@@ -301,6 +302,7 @@ function populatePersonForm(prefix, person) {
 
   setNum(`${prefix}-tfsa-balance`, person.tfsaBalance);
   setNum(`${prefix}-tfsa-contribution`, person.tfsaAnnualContribution);
+  setNum(`${prefix}-tfsa-room`, person.tfsaContributionRoom ?? 7000);
   setNum(`${prefix}-tfsa-return`, person.tfsaReturnRate);
 
   setNum(`${prefix}-nonreg-balance`, person.nonRegBalance);

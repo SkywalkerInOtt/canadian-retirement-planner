@@ -14,7 +14,7 @@ import {
   calculateTotalRentalIncome, projectRentalPropertyYear,
   calculateTotalPropertyEquity,
 } from './rentalIncome.js';
-import { getRRIFMinPercent, DEFAULTS, OAS } from './constants.js';
+import { getRRIFMinPercent, DEFAULTS, OAS, TFSA_ANNUAL_LIMIT_2026 } from './constants.js';
 
 /**
  * Run full retirement projection.
@@ -151,6 +151,7 @@ export function runProjection(planData) {
     let p2Withdrawals = { rrif: p2RRIFMin, rrsp: 0, tfsa: 0, nonReg: 0 };
     let p1MeltdownAmount = 0, p2MeltdownAmount = 0;
     let p1MeltdownToTFSA = 0, p2MeltdownToTFSA = 0;
+    let p1MeltdownToNonReg = 0, p2MeltdownToNonReg = 0;
     let p1Tax = null, p2Tax = null;
     let p1NonRegTmp = null, p2NonRegTmp = null;
     let householdPreTax = 0, householdTax = 0, householdAfterTax = 0, surplus = 0;
@@ -223,14 +224,28 @@ export function runProjection(planData) {
         }
       }
 
-      p1MeltdownToTFSA = p1MeltdownAmount > 0 ? Math.round(p1MeltdownAmount * 0.80) : 0;
-      p2MeltdownToTFSA = p2MeltdownAmount > 0 ? Math.round(p2MeltdownAmount * 0.80) : 0;
+      // ── TFSA Room-Aware Meltdown Reinvestment ──
+      // Available room = carried-forward room + annual limit + last year's withdrawals
+      const p1AvailableRoom = state.p1.tfsaRoom + TFSA_ANNUAL_LIMIT_2026 + state.p1.lastYearTFSAWithdrawal;
+      const p2AvailableRoom = state.p2.tfsaRoom + TFSA_ANNUAL_LIMIT_2026 + state.p2.lastYearTFSAWithdrawal;
 
-      const p1ContributionsTmp = p1Retired ? { rrsp: 0, tfsa: p1MeltdownToTFSA, nonReg: 0 } : { rrsp: person1.rrspAnnualContribution || 0, tfsa: person1.tfsaAnnualContribution || 0, nonReg: person1.nonRegAnnualContribution || 0 };
-      p1NonRegTmp = projectNonRegistered(state.p1.nonRegBalance, state.p1.nonRegACB, p1Retired ? 0 : p1ContributionsTmp.nonReg, p1Withdrawals.nonReg, (person1.nonRegReturnRate ?? DEFAULTS.nominalReturnNonReg * 100) / 100, person1.nonRegAllocation || {});
+      // After-tax meltdown proceeds (approx 80% of gross)
+      const p1MeltdownAfterTax = p1MeltdownAmount > 0 ? Math.round(p1MeltdownAmount * 0.80) : 0;
+      const p2MeltdownAfterTax = p2MeltdownAmount > 0 ? Math.round(p2MeltdownAmount * 0.80) : 0;
+
+      // Cap TFSA contribution at available room
+      p1MeltdownToTFSA = Math.min(p1MeltdownAfterTax, Math.max(0, p1AvailableRoom));
+      p2MeltdownToTFSA = Math.min(p2MeltdownAfterTax, Math.max(0, p2AvailableRoom));
+
+      // Overflow goes to Non-Registered
+      p1MeltdownToNonReg = Math.max(0, p1MeltdownAfterTax - p1MeltdownToTFSA);
+      p2MeltdownToNonReg = Math.max(0, p2MeltdownAfterTax - p2MeltdownToTFSA);
+
+      const p1ContributionsTmp = p1Retired ? { rrsp: 0, tfsa: p1MeltdownToTFSA, nonReg: p1MeltdownToNonReg } : { rrsp: person1.rrspAnnualContribution || 0, tfsa: person1.tfsaAnnualContribution || 0, nonReg: person1.nonRegAnnualContribution || 0 };
+      p1NonRegTmp = projectNonRegistered(state.p1.nonRegBalance, state.p1.nonRegACB, p1Retired ? p1MeltdownToNonReg : p1ContributionsTmp.nonReg, p1Withdrawals.nonReg, (person1.nonRegReturnRate ?? DEFAULTS.nominalReturnNonReg * 100) / 100, person1.nonRegAllocation || {});
       
-      const p2ContributionsTmp = p2Retired ? { rrsp: 0, tfsa: p2MeltdownToTFSA, nonReg: 0 } : { rrsp: person2.rrspAnnualContribution || 0, tfsa: person2.tfsaAnnualContribution || 0, nonReg: person2.nonRegAnnualContribution || 0 };
-      p2NonRegTmp = p2Age > 0 ? projectNonRegistered(state.p2.nonRegBalance, state.p2.nonRegACB, p2Retired ? 0 : p2ContributionsTmp.nonReg, p2Withdrawals.nonReg, (person2.nonRegReturnRate ?? DEFAULTS.nominalReturnNonReg * 100) / 100, person2.nonRegAllocation || {}) : { taxableIncome: {} };
+      const p2ContributionsTmp = p2Retired ? { rrsp: 0, tfsa: p2MeltdownToTFSA, nonReg: p2MeltdownToNonReg } : { rrsp: person2.rrspAnnualContribution || 0, tfsa: person2.tfsaAnnualContribution || 0, nonReg: person2.nonRegAnnualContribution || 0 };
+      p2NonRegTmp = p2Age > 0 ? projectNonRegistered(state.p2.nonRegBalance, state.p2.nonRegACB, p2Retired ? p2MeltdownToNonReg : p2ContributionsTmp.nonReg, p2Withdrawals.nonReg, (person2.nonRegReturnRate ?? DEFAULTS.nominalReturnNonReg * 100) / 100, person2.nonRegAllocation || {}) : { taxableIncome: {} };
 
       // ── Tax Calculation ──
       let p1PensionIncome = p1Withdrawals.rrif;
@@ -266,8 +281,9 @@ export function runProjection(planData) {
       householdTax = p1Tax.totalTax + p2Tax.totalTax;
       householdAfterTax = householdPreTax - householdTax;
       
-      // True surplus for spending removes the mandatory meltdown reinvestments
-      surplus = (householdAfterTax - p1MeltdownToTFSA - p2MeltdownToTFSA) - targetSpendingNominal;
+      // True surplus for spending removes ALL meltdown reinvestments (TFSA + NonReg overflow)
+      const totalMeltdownReinvested = p1MeltdownToTFSA + p2MeltdownToTFSA + p1MeltdownToNonReg + p2MeltdownToNonReg;
+      surplus = (householdAfterTax - totalMeltdownReinvested) - targetSpendingNominal;
 
       if (Math.abs(surplus) <= 50 || (!p1Retired && !p2Retired)) break;
 
@@ -281,7 +297,7 @@ export function runProjection(planData) {
     }
 
     // ── Apply Final Account Projections ──
-    const p1Contributions = p1Retired ? { rrsp: 0, tfsa: p1MeltdownToTFSA, nonReg: 0 } : { rrsp: person1.rrspAnnualContribution || 0, tfsa: person1.tfsaAnnualContribution || 0, nonReg: person1.nonRegAnnualContribution || 0 };
+    const p1Contributions = p1Retired ? { rrsp: 0, tfsa: p1MeltdownToTFSA, nonReg: p1MeltdownToNonReg } : { rrsp: person1.rrspAnnualContribution || 0, tfsa: person1.tfsaAnnualContribution || 0, nonReg: person1.nonRegAnnualContribution || 0 };
     
     if (shouldConvertToRRIF(p1Age) && state.p1.rrspBalance > 0) {
       const converted = convertRRSPtoRRIF(state.p1.rrspBalance);
@@ -295,9 +311,14 @@ export function runProjection(planData) {
 
     state.p1.rrspBalance = p1RRSP.newBalance; state.p1.rrifBalance = p1RRIF.newBalance; state.p1.tfsaBalance = p1TFSA.newBalance; state.p1.nonRegBalance = p1NonReg.newBalance; state.p1.nonRegACB = p1NonReg.newACB;
 
+    // Update P1 TFSA room: deduct contributions used, record withdrawals for next year
+    const p1TFSAContribUsed = p1Retired ? p1MeltdownToTFSA : (person1.tfsaAnnualContribution || 0);
+    state.p1.tfsaRoom = Math.max(0, (state.p1.tfsaRoom + TFSA_ANNUAL_LIMIT_2026 + state.p1.lastYearTFSAWithdrawal) - p1TFSAContribUsed);
+    state.p1.lastYearTFSAWithdrawal = p1Withdrawals.tfsa;
+
     let p2Contributions = { rrsp: 0, tfsa: 0, nonReg: 0 };
     if (p2Age > 0) {
-      p2Contributions = p2Retired ? { rrsp: 0, tfsa: p2MeltdownToTFSA, nonReg: 0 } : { rrsp: person2.rrspAnnualContribution || 0, tfsa: person2.tfsaAnnualContribution || 0, nonReg: person2.nonRegAnnualContribution || 0 };
+      p2Contributions = p2Retired ? { rrsp: 0, tfsa: p2MeltdownToTFSA, nonReg: p2MeltdownToNonReg } : { rrsp: person2.rrspAnnualContribution || 0, tfsa: person2.tfsaAnnualContribution || 0, nonReg: person2.nonRegAnnualContribution || 0 };
       if (shouldConvertToRRIF(p2Age) && state.p2.rrspBalance > 0) {
         const converted = convertRRSPtoRRIF(state.p2.rrspBalance);
         state.p2.rrifBalance += converted.rrifBalance; state.p2.rrspBalance = 0;
@@ -308,6 +329,11 @@ export function runProjection(planData) {
       const p2NonReg = p2NonRegTmp;
 
       state.p2.rrspBalance = p2RRSP.newBalance; state.p2.rrifBalance = p2RRIF.newBalance; state.p2.tfsaBalance = p2TFSA.newBalance; state.p2.nonRegBalance = p2NonReg.newBalance; state.p2.nonRegACB = p2NonReg.newACB;
+
+      // Update P2 TFSA room
+      const p2TFSAContribUsed = p2Retired ? p2MeltdownToTFSA : (person2.tfsaAnnualContribution || 0);
+      state.p2.tfsaRoom = Math.max(0, (state.p2.tfsaRoom + TFSA_ANNUAL_LIMIT_2026 + state.p2.lastYearTFSAWithdrawal) - p2TFSAContribUsed);
+      state.p2.lastYearTFSAWithdrawal = p2Withdrawals.tfsa;
     }
 
     // ── Reinvest True Surplus ──
@@ -387,6 +413,7 @@ export function runProjection(planData) {
 
       // Meltdown reinvestment
       meltdownToTFSA: Math.round(p1MeltdownToTFSA + p2MeltdownToTFSA),
+      meltdownToNonReg: Math.round(p1MeltdownToNonReg + p2MeltdownToNonReg),
 
       // Totals
       totalInvestments: Math.round(totalInvestments),
@@ -449,6 +476,8 @@ function initPersonState(person) {
       rrspBalance: 0,
       rrifBalance: 0,
       tfsaBalance: 0,
+      tfsaRoom: 0,
+      lastYearTFSAWithdrawal: 0,
       nonRegBalance: 0,
       nonRegACB: 0,
     };
@@ -467,6 +496,8 @@ function initPersonState(person) {
     rrspBalance: person.rrspBalance || 0,
     rrifBalance: person.rrifBalance || 0,
     tfsaBalance: person.tfsaBalance || 0,
+    tfsaRoom: person.tfsaContributionRoom || TFSA_ANNUAL_LIMIT_2026,
+    lastYearTFSAWithdrawal: 0,
     nonRegBalance: person.nonRegBalance || 0,
     nonRegACB: person.nonRegACB || person.nonRegBalance || 0,
   };
