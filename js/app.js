@@ -642,12 +642,13 @@ function renderYearByYearTable(yearByYear) {
       
       <td class="currency">${formatCurrency(rrspWithdrawal)}</td>
       <td class="currency">${formatCurrency(tfsaWithdrawal)}</td>
-      <td class="currency" style="border-right: 1px solid rgba(255,255,255,0.1);">${formatCurrency(nonRegWithdrawal)}</td>
+      <td class="currency">${formatCurrency(nonRegWithdrawal)}</td>
+      <td class="currency" style="border-right: 1px solid rgba(255,255,255,0.1); ${row.meltdownToTFSA > 0 ? 'color: #34d399; font-weight: 500;' : 'color: rgba(255,255,255,0.2);'}">${row.meltdownToTFSA > 0 ? formatCurrency(row.meltdownToTFSA) : '-'}</td>
       
       <td class="currency">${formatCurrency(row.householdTax - oasClawback)}</td>
       <td class="currency" style="border-right: 1px solid rgba(255,255,255,0.1);">${clawbackHtml}</td>
       
-      <td class="currency ${deficit ? 'text-danger' : ''}" style="font-weight: 500;">${formatCurrency(row.householdAfterTaxIncome)}</td>
+      <td class="currency ${deficit ? 'text-danger' : ''}" style="font-weight: 500;">${formatCurrency(row.netSpendable)}</td>
       <td class="currency" style="color: var(--text-muted);">${formatCurrency(row.targetSpending)}</td>
       <td class="currency ${deficit ? 'text-danger' : 'text-success'}">
         ${deficit ? '' : '+'}${formatCurrency(row.surplus)}

@@ -385,12 +385,16 @@ export function runProjection(planData) {
       person1EffectiveRate: p1Tax.effectiveRate,
       person2EffectiveRate: p2Tax.effectiveRate,
 
+      // Meltdown reinvestment
+      meltdownToTFSA: Math.round(p1MeltdownToTFSA + p2MeltdownToTFSA),
+
       // Totals
       totalInvestments: Math.round(totalInvestments),
       propertyEquity: Math.round(propertyEquity),
       totalNetWorth: Math.round(totalNetWorth),
       householdPreTaxIncome: Math.round(householdPreTax),
       householdAfterTaxIncome: Math.round(householdAfterTax),
+      netSpendable: Math.round(householdAfterTax - p1MeltdownToTFSA - p2MeltdownToTFSA),
       targetSpending: Math.round(targetSpendingNominal),
       surplus: Math.round(surplus),
     });
