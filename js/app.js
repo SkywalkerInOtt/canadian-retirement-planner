@@ -19,6 +19,7 @@ let projectionResults = null;
 // ─── Initialize ───────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
   initTabs();
+  initSubTabs();
   initProvinceDropdowns();
   bindFormEvents();
   bindSaveLoadEvents();
@@ -48,6 +49,24 @@ function initTabs() {
       if (targetTab === 'results') {
         runAndRenderProjection();
       }
+    });
+  });
+}
+
+function initSubTabs() {
+  const subTabButtons = document.querySelectorAll('.sub-tab-btn');
+  const subTabPanels = document.querySelectorAll('.sub-tab-panel');
+
+  subTabButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const targetSubTab = btn.dataset.subtab;
+
+      // Update active states
+      subTabButtons.forEach(b => b.classList.remove('active'));
+      subTabPanels.forEach(p => p.classList.remove('active'));
+
+      btn.classList.add('active');
+      document.getElementById(`subtab-${targetSubTab}`)?.classList.add('active');
     });
   });
 }
@@ -610,18 +629,23 @@ function renderResults(results) {
 }
 
 function renderYearByYearTable(yearByYear) {
-  const tbody = document.getElementById('results-table-body');
-  if (!tbody) return;
+  const tbodyOverall = document.getElementById('results-table-body-overall');
+  const tbodyP1 = document.getElementById('results-table-body-p1');
+  const tbodyP2 = document.getElementById('results-table-body-p2');
 
-  tbody.innerHTML = '';
+  if (!tbodyOverall) return;
+
+  let htmlOverall = '';
+  let htmlP1 = '';
+  let htmlP2 = '';
 
   yearByYear.forEach(row => {
-    const tr = document.createElement('tr');
     const isRetired = row.person1Retired;
-    if (isRetired) tr.classList.add('retired-row');
-
+    const retiredClass = isRetired ? 'retired-row' : '';
     const deficit = row.surplus < 0;
-    if (deficit) tr.classList.add('deficit-row');
+    const deficitClass = deficit ? 'deficit-row' : '';
+    const rowClasses = `${retiredClass} ${deficitClass}`.trim();
+    const classAttr = rowClasses ? ` class="${rowClasses}"` : '';
 
     const hasP2 = !!row.person2Age;
 
@@ -630,6 +654,8 @@ function renderYearByYearTable(yearByYear) {
     const p2GovBenefits = row.person2CPP + row.person2OAS;
 
     const otherIncome = row.rentalNetIncome + row.otherIncome;
+    const p1OtherIncome = otherIncome / (hasP2 ? 2 : 1);
+    const p2OtherIncome = hasP2 ? (otherIncome / 2) : 0;
     
     const p1RRSP = row.person1RRIFWithdrawal + row.person1RRSPWithdrawal;
     const p2RRSP = row.person2RRIFWithdrawal + row.person2RRSPWithdrawal;
@@ -639,60 +665,101 @@ function renderYearByYearTable(yearByYear) {
     const nonRegWithdrawal = row.person1NonRegWithdrawal + row.person2NonRegWithdrawal;
     
     const oasClawback = row.person1OASClawback + row.person2OASClawback;
-    const clawbackHtml = oasClawback > 0 
-      ? `<span style="color: #fb7185; font-weight: bold;" title="OAS Clawback Tax">! ${formatCurrency(oasClawback)}</span>
-         ${formatSplit(row.person1OASClawback, row.person2OASClawback, hasP2)}` 
-      : '<span style="color: rgba(255,255,255,0.2);">-</span>';
-
+    
     const p1Tax = row.person1Tax - row.person1OASClawback;
     const p2Tax = row.person2Tax - row.person2OASClawback;
 
-    tr.innerHTML = `
-      <td>${row.year}</td>
-      <td style="border-right: 1px solid rgba(255,255,255,0.1);">${row.person1Age}${row.person2Age ? ' / ' + row.person2Age : ''}</td>
-      
-      <td class="currency">
-        ${formatCurrency(row.person1Employment + row.person2Employment)}
-        ${formatSplit(row.person1Employment, row.person2Employment, hasP2)}
-      </td>
-      <td class="currency">
-        ${formatCurrency(govBenefits)}
-        ${formatSplit(p1GovBenefits, p2GovBenefits, hasP2)}
-      </td>
-      <td class="currency" style="border-right: 1px solid rgba(255,255,255,0.1);">${formatCurrency(otherIncome)}</td>
-      
-      <td class="currency">
-        ${formatCurrency(rrspWithdrawal)}
-        ${formatSplit(p1RRSP, p2RRSP, hasP2)}
-      </td>
-      <td class="currency">
-        ${formatCurrency(tfsaWithdrawal)}
-        ${formatSplit(row.person1TFSAWithdrawal, row.person2TFSAWithdrawal, hasP2)}
-      </td>
-      <td class="currency">
-        ${formatCurrency(nonRegWithdrawal)}
-        ${formatSplit(row.person1NonRegWithdrawal, row.person2NonRegWithdrawal, hasP2)}
-      </td>
-      <td class="currency" style="border-right: 1px solid rgba(255,255,255,0.1); ${(row.meltdownToTFSA + row.meltdownToNonReg) > 0 ? 'color: #34d399; font-weight: 500;' : 'color: rgba(255,255,255,0.2);'}">
-        ${(row.meltdownToTFSA + row.meltdownToNonReg) > 0 ? formatCurrency(row.meltdownToTFSA + row.meltdownToNonReg) : '-'}
-        ${formatSplit(row.p1MeltdownTotal, row.p2MeltdownTotal, hasP2)}
-      </td>
-      
-      <td class="currency">
-        ${formatCurrency(row.householdTax - oasClawback)}
-        ${formatSplit(p1Tax, p2Tax, hasP2)}
-      </td>
-      <td class="currency" style="border-right: 1px solid rgba(255,255,255,0.1);">${clawbackHtml}</td>
-      
-      <td class="currency ${deficit ? 'text-danger' : ''}" style="font-weight: 500;">${formatCurrency(row.netSpendable)}</td>
-      <td class="currency" style="color: var(--text-muted);">${formatCurrency(row.targetSpending)}</td>
-      <td class="currency ${deficit ? 'text-danger' : 'text-success'}">
-        ${deficit ? '' : '+'}${formatCurrency(row.surplus)}
-      </td>
-      <td class="currency" style="font-weight: bold;">${formatCurrency(row.totalNetWorth)}</td>
+    // --- OVERALL TABLE ---
+    const clawbackHtmlOverall = oasClawback > 0 
+      ? `<span style="color: #fb7185; font-weight: bold;" title="OAS Clawback Tax">! ${formatCurrency(oasClawback)}</span>` 
+      : '<span style="color: rgba(255,255,255,0.2);">-</span>';
+
+    htmlOverall += `
+      <tr${classAttr}>
+        <td>${row.year}</td>
+        <td style="border-right: 1px solid rgba(255,255,255,0.1);">${row.person1Age}${hasP2 ? ' / ' + row.person2Age : ''}</td>
+        <td class="currency">${formatCurrency(row.person1Employment + row.person2Employment)}</td>
+        <td class="currency">${formatCurrency(govBenefits)}</td>
+        <td class="currency" style="border-right: 1px solid rgba(255,255,255,0.1);">${formatCurrency(otherIncome)}</td>
+        <td class="currency">${formatCurrency(rrspWithdrawal)}</td>
+        <td class="currency">${formatCurrency(tfsaWithdrawal)}</td>
+        <td class="currency">${formatCurrency(nonRegWithdrawal)}</td>
+        <td class="currency" style="border-right: 1px solid rgba(255,255,255,0.1); ${(row.meltdownToTFSA + row.meltdownToNonReg) > 0 ? 'color: #34d399; font-weight: 500;' : 'color: rgba(255,255,255,0.2);'}">${(row.meltdownToTFSA + row.meltdownToNonReg) > 0 ? formatCurrency(row.meltdownToTFSA + row.meltdownToNonReg) : '-'}</td>
+        <td class="currency">${formatCurrency(row.householdTax - oasClawback)}</td>
+        <td class="currency" style="border-right: 1px solid rgba(255,255,255,0.1);">${clawbackHtmlOverall}</td>
+        <td class="currency ${deficit ? 'text-danger' : ''}" style="font-weight: 500;">${formatCurrency(row.netSpendable)}</td>
+        <td class="currency" style="color: var(--text-muted);">${formatCurrency(row.targetSpending)}</td>
+        <td class="currency ${deficit ? 'text-danger' : 'text-success'}">${deficit ? '' : '+'}${formatCurrency(row.surplus)}</td>
+        <td class="currency" style="font-weight: bold;">${formatCurrency(row.totalNetWorth)}</td>
+      </tr>
     `;
-    tbody.appendChild(tr);
+
+    // --- PERSON 1 TABLE ---
+    if (tbodyP1) {
+      const clawbackHtmlP1 = row.person1OASClawback > 0 
+        ? `<span style="color: #fb7185; font-weight: bold;" title="OAS Clawback Tax">! ${formatCurrency(row.person1OASClawback)}</span>` 
+        : '<span style="color: rgba(255,255,255,0.2);">-</span>';
+
+      htmlP1 += `
+        <tr${classAttr}>
+          <td>${row.year}</td>
+          <td style="border-right: 1px solid rgba(255,255,255,0.1);">${row.person1Age}</td>
+          <td class="currency">${formatCurrency(row.person1Employment)}</td>
+          <td class="currency">${formatCurrency(p1GovBenefits)}</td>
+          <td class="currency" style="border-right: 1px solid rgba(255,255,255,0.1);">${formatCurrency(p1OtherIncome)}</td>
+          <td class="currency">${formatCurrency(p1RRSP)}</td>
+          <td class="currency">${formatCurrency(row.person1TFSAWithdrawal)}</td>
+          <td class="currency">${formatCurrency(row.person1NonRegWithdrawal)}</td>
+          <td class="currency" style="border-right: 1px solid rgba(255,255,255,0.1); ${row.p1MeltdownTotal > 0 ? 'color: #34d399; font-weight: 500;' : 'color: rgba(255,255,255,0.2);'}">${row.p1MeltdownTotal > 0 ? formatCurrency(row.p1MeltdownTotal) : '-'}</td>
+          <td class="currency">${formatCurrency(p1Tax)}</td>
+          <td class="currency">${clawbackHtmlP1}</td>
+        </tr>
+      `;
+    }
+
+    // --- PERSON 2 TABLE ---
+    if (hasP2 && tbodyP2) {
+      const clawbackHtmlP2 = row.person2OASClawback > 0 
+        ? `<span style="color: #fb7185; font-weight: bold;" title="OAS Clawback Tax">! ${formatCurrency(row.person2OASClawback)}</span>` 
+        : '<span style="color: rgba(255,255,255,0.2);">-</span>';
+
+      htmlP2 += `
+        <tr${classAttr}>
+          <td>${row.year}</td>
+          <td style="border-right: 1px solid rgba(255,255,255,0.1);">${row.person2Age}</td>
+          <td class="currency">${formatCurrency(row.person2Employment)}</td>
+          <td class="currency">${formatCurrency(p2GovBenefits)}</td>
+          <td class="currency" style="border-right: 1px solid rgba(255,255,255,0.1);">${formatCurrency(p2OtherIncome)}</td>
+          <td class="currency">${formatCurrency(p2RRSP)}</td>
+          <td class="currency">${formatCurrency(row.person2TFSAWithdrawal)}</td>
+          <td class="currency">${formatCurrency(row.person2NonRegWithdrawal)}</td>
+          <td class="currency" style="border-right: 1px solid rgba(255,255,255,0.1); ${row.p2MeltdownTotal > 0 ? 'color: #34d399; font-weight: 500;' : 'color: rgba(255,255,255,0.2);'}">${row.p2MeltdownTotal > 0 ? formatCurrency(row.p2MeltdownTotal) : '-'}</td>
+          <td class="currency">${formatCurrency(p2Tax)}</td>
+          <td class="currency">${clawbackHtmlP2}</td>
+        </tr>
+      `;
+    }
   });
+
+  tbodyOverall.innerHTML = htmlOverall;
+  if (tbodyP1) tbodyP1.innerHTML = htmlP1;
+  
+  if (tbodyP2) {
+    const p2TabBtn = document.querySelector('[data-subtab="p2"]');
+    if (htmlP2) {
+      tbodyP2.innerHTML = htmlP2;
+      if (p2TabBtn) p2TabBtn.style.display = 'inline-block';
+    } else {
+      tbodyP2.innerHTML = `<tr><td colspan="11" style="text-align: center; color: var(--text-muted); padding: 20px;">No Person 2 data available</td></tr>`;
+      if (p2TabBtn) {
+        p2TabBtn.style.display = 'none';
+        // If P2 was active but now hidden, switch to overall
+        if (p2TabBtn.classList.contains('active')) {
+          document.querySelector('[data-subtab="overall"]')?.click();
+        }
+      }
+    }
+  }
 }
 
 // ─── Utility Functions ────────────────────────────────────────────────────────
@@ -727,16 +794,6 @@ function formatCurrency(amount) {
   return '$' + Math.round(amount).toLocaleString('en-CA');
 }
 
-function formatShortCurrency(amount) {
-  if (amount === undefined || amount === null || isNaN(amount) || amount === 0) return '$0';
-  if (Math.abs(amount) >= 1000) return '$' + Math.round(amount / 1000) + 'k';
-  return '$' + Math.round(amount);
-}
-
-function formatSplit(p1, p2, hasP2) {
-  if (!hasP2) return '';
-  if (p1 === 0 && p2 === 0) return '';
-  return `<div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px; white-space: nowrap; font-weight: normal;">P1: ${formatShortCurrency(p1)} <span style="opacity:0.3">|</span> P2: ${formatShortCurrency(p2)}</div>`;
 }
 
 // ─── Toast Notifications ──────────────────────────────────────────────────────

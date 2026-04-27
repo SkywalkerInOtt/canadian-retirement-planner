@@ -326,6 +326,47 @@ h5 { font-size: 0.9rem; color: var(--text-secondary); }
   font-weight: 600;
 }
 
+/* Sub-Tabs for Results */
+.sub-tab-navigation {
+  display: flex;
+  gap: 8px;
+  margin-bottom: var(--space-md);
+  border-bottom: 1px solid var(--border-color);
+  padding-bottom: 8px;
+}
+
+.sub-tab-btn {
+  padding: 6px 12px;
+  font-family: 'Inter', sans-serif;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all var(--transition-normal);
+}
+
+.sub-tab-btn:hover {
+  color: var(--text-secondary);
+  background: var(--bg-tertiary);
+}
+
+.sub-tab-btn.active {
+  color: var(--color-primary);
+  background: rgba(99, 102, 241, 0.1);
+  border-color: rgba(99, 102, 241, 0.3);
+  font-weight: 600;
+}
+
+.sub-tab-panel {
+  display: none;
+}
+.sub-tab-panel.active {
+  display: block;
+}
+
 .tab-panel {
   display: none;
   animation: fadeIn 0.3s ease;
