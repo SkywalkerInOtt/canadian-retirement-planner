@@ -673,7 +673,10 @@ function renderYearByYearTable(yearByYear) {
         ${formatCurrency(nonRegWithdrawal)}
         ${formatSplit(row.person1NonRegWithdrawal, row.person2NonRegWithdrawal, hasP2)}
       </td>
-      <td class="currency" style="border-right: 1px solid rgba(255,255,255,0.1); ${row.meltdownToTFSA > 0 ? 'color: #34d399; font-weight: 500;' : 'color: rgba(255,255,255,0.2);'}">${row.meltdownToTFSA > 0 ? formatCurrency(row.meltdownToTFSA) : '-'}</td>
+      <td class="currency" style="border-right: 1px solid rgba(255,255,255,0.1); ${(row.meltdownToTFSA + row.meltdownToNonReg) > 0 ? 'color: #34d399; font-weight: 500;' : 'color: rgba(255,255,255,0.2);'}">
+        ${(row.meltdownToTFSA + row.meltdownToNonReg) > 0 ? formatCurrency(row.meltdownToTFSA + row.meltdownToNonReg) : '-'}
+        ${formatSplit(row.p1MeltdownTotal, row.p2MeltdownTotal, hasP2)}
+      </td>
       
       <td class="currency">
         ${formatCurrency(row.householdTax - oasClawback)}

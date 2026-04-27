@@ -414,6 +414,8 @@ export function runProjection(planData) {
       // Meltdown reinvestment
       meltdownToTFSA: Math.round(p1MeltdownToTFSA + p2MeltdownToTFSA),
       meltdownToNonReg: Math.round(p1MeltdownToNonReg + p2MeltdownToNonReg),
+      p1MeltdownTotal: Math.round(p1MeltdownToTFSA + p1MeltdownToNonReg),
+      p2MeltdownTotal: Math.round(p2MeltdownToTFSA + p2MeltdownToNonReg),
 
       // Totals
       totalInvestments: Math.round(totalInvestments),
@@ -421,7 +423,7 @@ export function runProjection(planData) {
       totalNetWorth: Math.round(totalNetWorth),
       householdPreTaxIncome: Math.round(householdPreTax),
       householdAfterTaxIncome: Math.round(householdAfterTax),
-      netSpendable: Math.round(householdAfterTax - p1MeltdownToTFSA - p2MeltdownToTFSA),
+      netSpendable: Math.round(householdAfterTax - (p1MeltdownToTFSA + p2MeltdownToTFSA + p1MeltdownToNonReg + p2MeltdownToNonReg)),
       targetSpending: Math.round(targetSpendingNominal),
       surplus: Math.round(surplus),
     });
