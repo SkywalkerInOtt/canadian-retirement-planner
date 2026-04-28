@@ -794,8 +794,6 @@ function formatCurrency(amount) {
   return '$' + Math.round(amount).toLocaleString('en-CA');
 }
 
-}
-
 // ─── Toast Notifications ──────────────────────────────────────────────────────
 function showToast(message, type = 'info') {
   const container = document.getElementById('toast-container');
