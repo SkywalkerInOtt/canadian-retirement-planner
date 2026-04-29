@@ -1,0 +1,86 @@
+{
+    "version": "1.0.0",
+    "lastModified": "2026-04-27T01:16:45.486Z",
+    "settings": {
+        "province": "ON",
+        "inflationRate": 2,
+        "projectionEndAge": 95,
+        "targetRetirementSpending": 100000,
+        "rentIncreaseRate": 2,
+        "propertyAppreciationRate": 3,
+        "pensionSplitting": {
+            "enabled": true,
+            "percent": 0.5
+        },
+        "rrspMeltdown": {
+            "enabled": true,
+            "targetIncome": 120000
+        }
+    },
+    "person1": {
+        "name": "CW",
+        "dateOfBirth": "1971-11-26",
+        "retirementAge": 56,
+        "employmentIncome": 400000,
+        "wageGrowthRate": 2,
+        "rrspBalance": 620000,
+        "rrspAnnualContribution": 25000,
+        "rrspReturnRate": 6,
+        "spousalRRSPBalance": 0,
+        "spousalRRSPContribution": 0,
+        "rrifBalance": 0,
+        "useSpouseAgeForRRIF": false,
+        "tfsaBalance": 180000,
+        "tfsaAnnualContribution": 7000,
+        "tfsaReturnRate": 6,
+        "nonRegBalance": 500000,
+        "nonRegACB": 0,
+        "nonRegAnnualContribution": 0,
+        "nonRegReturnRate": 5,
+        "nonRegAllocation": {
+            "interestPct": 0.3,
+            "eligibleDivPct": 0.3,
+            "nonEligibleDivPct": 0.1,
+            "capitalGainsPct": 0.3
+        },
+        "cppStartAge": 65,
+        "cppPercentOfMax": 75,
+        "oasStartAge": 65,
+        "oasYearsInCanada": 20,
+        "tfsaContributionRoom": 7000
+    },
+    "person2": {
+        "name": "MJ",
+        "dateOfBirth": "1972-03-25",
+        "retirementAge": 56,
+        "employmentIncome": 10000,
+        "wageGrowthRate": 2,
+        "rrspBalance": 0,
+        "rrspAnnualContribution": 7000,
+        "rrspReturnRate": 6,
+        "spousalRRSPBalance": 288000,
+        "spousalRRSPContribution": 0,
+        "rrifBalance": 0,
+        "useSpouseAgeForRRIF": false,
+        "tfsaBalance": 230000,
+        "tfsaAnnualContribution": 7000,
+        "tfsaReturnRate": 6,
+        "nonRegBalance": 680000,
+        "nonRegACB": 0,
+        "nonRegAnnualContribution": 0,
+        "nonRegReturnRate": 5,
+        "nonRegAllocation": {
+            "interestPct": 0.3,
+            "eligibleDivPct": 0.3,
+            "nonEligibleDivPct": 0.1,
+            "capitalGainsPct": 0.3
+        },
+        "cppStartAge": 65,
+        "cppPercentOfMax": 0,
+        "oasStartAge": 65,
+        "oasYearsInCanada": 20,
+        "tfsaContributionRoom": 7000
+    },
+    "rentalProperties": [],
+    "otherIncome": []
+}
