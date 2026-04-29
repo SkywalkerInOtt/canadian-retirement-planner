@@ -77,7 +77,7 @@ Enter your tax-sheltered accounts:
 - ☑️ "Use younger spouse's age for RRIF minimum" — reduces mandatory withdrawals after 71
 
 **TFSA:**
-- Current balance, annual contribution, and expected return rate
+- Current balance, annual contribution room, yearly contribution, and expected return rate
 - TFSA withdrawals are tax-free in retirement
 
 #### 3. Non-Registered Tab (`📈 Non-Registered`)
@@ -150,7 +150,7 @@ The dashboard shows:
 3. **Tax vs. After-Tax** — Donut showing tax efficiency
 4. **Income vs. Spending Target** — Line chart with surplus/deficit visualization
 
-**Year-by-Year Table** — Scrollable table with every year's detailed breakdown.
+**Year-by-Year Table** — Features sub-tabs (Household Overall, Person 1, Person 2) to see exactly how income, taxes, and withdrawals break down per individual. It also explicitly highlights OAS clawbacks in red.
 
 ### 🧠 Intelligent Tax & Withdrawal Strategies
 
@@ -174,7 +174,7 @@ The engine automatically applies several advanced Canadian tax strategies to max
 5. **🔥 RRSP Meltdown Strategy (Early Retirement)**
    - If you retire before 65, you have "gap years" with very low income before CPP/OAS kicks in.
    - You can enable the **RRSP Meltdown** on the Strategy tab to proactively withdraw extra RRSP funds to fill up low tax brackets (e.g., the lowest 14% federal bracket).
-   - The after-tax proceeds are automatically "reinvested" into your TFSA, shielding future growth from taxes and drastically reducing your future mandatory RRIF withdrawals.
+   - The after-tax proceeds are automatically "reinvested" into your TFSA up to your annual contribution limit, shielding future growth from taxes. Any excess proceeds are automatically spilled over into your Non-Registered account.
 
 6. **Pension Income Splitting**
    - Enable this on the Strategy tab to split up to 50% of eligible pension income (including RRIF withdrawals at age 65+) with your spouse, lowering your combined household tax bill.

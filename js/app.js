@@ -6,11 +6,11 @@
 import {
   getEmptyPlan, getEmptyRentalProperty, getEmptyOtherIncome,
   exportToJSON, importFromJSON, validatePlanData,
-} from './dataManager.js';
-import { PROVINCE_LIST, DEFAULTS } from './constants.js';
-import { runProjection } from './retirementEngine.js';
-import { compareCPPStartAges, compareOASStartAges, calculateCPPBreakeven } from './cppOas.js';
-import { renderAllCharts, destroyAllCharts } from './charts.js';
+} from './dataManager.js?v=2';
+import { PROVINCE_LIST, DEFAULTS } from './constants.js?v=2';
+import { runProjection } from './retirementEngine.js?v=2';
+import { compareCPPStartAges, compareOASStartAges, calculateCPPBreakeven } from './cppOas.js?v=2';
+import { renderAllCharts, destroyAllCharts } from './charts.js?v=2';
 
 // ─── App State ────────────────────────────────────────────────────────────────
 let planData = getEmptyPlan();
