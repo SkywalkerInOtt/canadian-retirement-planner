@@ -1,11 +1,11 @@
 /**
- * Data Manager — JSON Export/Import with Schema Versioning
- * Handles save, load, validation, and backwards-compatible migrations.
+ * Data Manager — JSON Export/Import, LocalStorage Persistence, & Schema Migration (v1 -> v2)
  */
 
 import { SCHEMA_VERSION, DEFAULTS } from './constants.js';
 
-// ─── Current Schema Template ──────────────────────────────────────────────────
+const STORAGE_KEY = 'canadian_retirement_planner_v2_draft';
+
 export function getEmptyPlan() {
   return {
     version: SCHEMA_VERSION,
@@ -17,44 +17,46 @@ export function getEmptyPlan() {
       targetRetirementSpending: DEFAULTS.targetRetirementSpending,
       rentIncreaseRate: DEFAULTS.rentIncreaseRate * 100,
       propertyAppreciationRate: DEFAULTS.propertyAppreciationRate * 100,
+      hasSpouse: false,
       pensionSplitting: {
-        enabled: false,
+        enabled: true,
         percent: 0.50,
       },
       rrspMeltdown: {
         enabled: false,
-        targetIncome: 58523,  // Top of lowest federal bracket (14%)
+        mode: 'lowest_bracket', // 'lowest_bracket' | 'oas_threshold' | 'tfsa_only' | 'custom'
+        targetIncome: 53891,    // Today's dollars (indexed by inflation in engine)
       },
     },
     person1: {
       name: '',
-      dateOfBirth: '',
+      dateOfBirth: '1975-06-15',
       retirementAge: DEFAULTS.retirementAge,
-      employmentIncome: 0,
+      employmentIncome: 110000,
       wageGrowthRate: DEFAULTS.wageGrowthRate * 100,
-      rrspBalance: 0,
-      rrspAnnualContribution: 0,
+      rrspBalance: 250000,
+      rrspAnnualContribution: 15000,
       rrspReturnRate: DEFAULTS.nominalReturnRRSP * 100,
       spousalRRSPBalance: 0,
       spousalRRSPContribution: 0,
       rrifBalance: 0,
       useSpouseAgeForRRIF: false,
-      tfsaBalance: 0,
-      tfsaAnnualContribution: 0,
+      tfsaBalance: 110000,
+      tfsaAnnualContribution: 7000,
       tfsaContributionRoom: 7000,
       tfsaReturnRate: DEFAULTS.nominalReturnTFSA * 100,
-      nonRegBalance: 0,
-      nonRegACB: 0,
+      nonRegBalance: 50000,
+      nonRegACB: 40000,
       nonRegAnnualContribution: 0,
       nonRegReturnRate: DEFAULTS.nominalReturnNonReg * 100,
       nonRegAllocation: {
-        interestPct: 0.30,
+        interestPct: 0.20,
         eligibleDivPct: 0.30,
-        nonEligibleDivPct: 0.10,
-        capitalGainsPct: 0.30,
+        nonEligibleDivPct: 0.00,
+        capitalGainsPct: 0.50,
       },
       cppStartAge: 65,
-      cppPercentOfMax: 60,
+      cppPercentOfMax: 70,
       oasStartAge: 65,
       oasYearsInCanada: 40,
     },
@@ -80,10 +82,10 @@ export function getEmptyPlan() {
       nonRegAnnualContribution: 0,
       nonRegReturnRate: DEFAULTS.nominalReturnNonReg * 100,
       nonRegAllocation: {
-        interestPct: 0.30,
+        interestPct: 0.20,
         eligibleDivPct: 0.30,
-        nonEligibleDivPct: 0.10,
-        capitalGainsPct: 0.30,
+        nonEligibleDivPct: 0.00,
+        capitalGainsPct: 0.50,
       },
       cppStartAge: 65,
       cppPercentOfMax: 60,
@@ -95,96 +97,192 @@ export function getEmptyPlan() {
   };
 }
 
-/** Template for a new rental property */
+/** Realistic Canadian couple demo preset for instant exploration */
+export function getSampleCouplePlan() {
+  return {
+    version: SCHEMA_VERSION,
+    lastModified: new Date().toISOString(),
+    settings: {
+      province: 'ON',
+      inflationRate: 2,
+      projectionEndAge: 95,
+      targetRetirementSpending: 95000,
+      rentIncreaseRate: 2,
+      propertyAppreciationRate: 3,
+      hasSpouse: true,
+      pensionSplitting: { enabled: true, percent: 0.50 },
+      rrspMeltdown: { enabled: true, mode: 'lowest_bracket', targetIncome: 53891 },
+    },
+    person1: {
+      name: 'Alex',
+      dateOfBirth: '1972-05-15',
+      retirementAge: 58,
+      employmentIncome: 185000,
+      wageGrowthRate: 2,
+      rrspBalance: 550000,
+      rrspAnnualContribution: 24000,
+      rrspReturnRate: 6,
+      spousalRRSPBalance: 0,
+      spousalRRSPContribution: 0,
+      rrifBalance: 0,
+      useSpouseAgeForRRIF: false,
+      tfsaBalance: 165000,
+      tfsaAnnualContribution: 7000,
+      tfsaContributionRoom: 7000,
+      tfsaReturnRate: 6,
+      nonRegBalance: 220000,
+      nonRegACB: 160000,
+      nonRegAnnualContribution: 12000,
+      nonRegReturnRate: 5.5,
+      nonRegAllocation: { interestPct: 0.20, eligibleDivPct: 0.30, nonEligibleDivPct: 0.0, capitalGainsPct: 0.50 },
+      cppStartAge: 65,
+      cppPercentOfMax: 80,
+      oasStartAge: 65,
+      oasYearsInCanada: 35,
+    },
+    person2: {
+      name: 'Jordan',
+      dateOfBirth: '1974-09-20',
+      retirementAge: 58,
+      employmentIncome: 95000,
+      wageGrowthRate: 2,
+      rrspBalance: 180000,
+      rrspAnnualContribution: 10000,
+      rrspReturnRate: 6,
+      spousalRRSPBalance: 140000,
+      spousalRRSPContribution: 0,
+      rrifBalance: 0,
+      useSpouseAgeForRRIF: false,
+      tfsaBalance: 155000,
+      tfsaAnnualContribution: 7000,
+      tfsaContributionRoom: 7000,
+      tfsaReturnRate: 6,
+      nonRegBalance: 140000,
+      nonRegACB: 105000,
+      nonRegAnnualContribution: 0,
+      nonRegReturnRate: 5.5,
+      nonRegAllocation: { interestPct: 0.20, eligibleDivPct: 0.30, nonEligibleDivPct: 0.0, capitalGainsPct: 0.50 },
+      cppStartAge: 65,
+      cppPercentOfMax: 65,
+      oasStartAge: 65,
+      oasYearsInCanada: 35,
+    },
+    rentalProperties: [],
+    otherIncome: [],
+  };
+}
+
 export function getEmptyRentalProperty() {
   return {
     name: 'Rental Property',
-    grossAnnualRent: 0,
+    grossAnnualRent: 28000,
     expenses: {
-      propertyTax: 0,
-      insurance: 0,
-      repairs: 0,
+      propertyTax: 4200,
+      insurance: 1400,
+      repairs: 1800,
       management: 0,
-      mortgageInterest: 0,
+      mortgageInterest: 8000,
       utilities: 0,
       advertising: 0,
       legal: 0,
       other: 0,
     },
-    propertyValue: 0,
-    mortgageBalance: 0,
-    mortgageRate: 0.05,
-    mortgagePaymentAnnual: 0,
+    propertyValue: 650000,
+    mortgageBalance: 200000,
+    mortgageRate: 0.045,
+    mortgagePaymentAnnual: 16000,
   };
 }
 
-/** Template for other income source */
 export function getEmptyOtherIncome() {
   return {
-    name: '',
-    annualAmount: 0,
-    startYear: new Date().getFullYear(),
-    endYear: new Date().getFullYear() + 10,
-    person: 'person1', // person1, person2, or shared
+    name: 'Work Pension / Part-Time',
+    annualAmount: 12000,
+    startYear: new Date().getFullYear() + 5,
+    endYear: new Date().getFullYear() + 25,
+    person: 'person1', // 'person1' | 'person2' | 'shared'
+    isEligiblePension: true,
   };
+}
+
+// ─── LocalStorage Draft Persistence ───────────────────────────────────────────
+export function saveDraftToLocalStorage(planData) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(planData));
+  } catch (e) {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+export function loadDraftFromLocalStorage() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const { data } = migrateSchema(parsed);
+    return data;
+  } catch (e) {
+    return null;
+  }
+}
+
+export function clearDraftFromLocalStorage() {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch (e) {}
 }
 
 // ─── Schema Migration System ──────────────────────────────────────────────────
-
-/**
- * Compare semver versions.
- * @returns {number} -1 if a < b, 0 if equal, 1 if a > b
- */
 function compareVersions(a, b) {
-  const partsA = a.split('.').map(Number);
-  const partsB = b.split('.').map(Number);
+  const partsA = String(a).split('.').map(Number);
+  const partsB = String(b).split('.').map(Number);
   for (let i = 0; i < 3; i++) {
-    if (partsA[i] < partsB[i]) return -1;
-    if (partsA[i] > partsB[i]) return 1;
+    const av = partsA[i] || 0;
+    const bv = partsB[i] || 0;
+    if (av < bv) return -1;
+    if (av > bv) return 1;
   }
   return 0;
 }
 
-/**
- * Migration registry — each migration transforms data from one version to the next.
- * Add new entries here when schema changes.
- */
 const MIGRATIONS = [
-  // Example migration for future use:
-  // {
-  //   from: '1.0.0',
-  //   to: '1.1.0',
-  //   migrate: (data) => {
-  //     // Add new field with default
-  //     data.settings.newField = 'default';
-  //     data.version = '1.1.0';
-  //     return data;
-  //   },
-  //   description: 'Added newField to settings',
-  // },
+  {
+    from: '1.0.0',
+    to: '2.0.0',
+    migrate: (data) => {
+      const upgraded = deepMerge(getEmptyPlan(), data);
+      // Infer hasSpouse from person2.dateOfBirth
+      upgraded.settings.hasSpouse = Boolean(data.person2 && data.person2.dateOfBirth);
+      // Preserve custom meltdown target from v1
+      if (data.settings?.rrspMeltdown) {
+        upgraded.settings.rrspMeltdown.mode = data.settings.rrspMeltdown.mode || 'custom';
+        upgraded.settings.rrspMeltdown.targetIncome = data.settings.rrspMeltdown.targetIncome ?? 58523;
+      }
+      // Ensure otherIncome items have person & isEligiblePension defaults
+      upgraded.otherIncome = (data.otherIncome || []).map(item => ({
+        person: 'shared',
+        isEligiblePension: false,
+        ...item,
+      }));
+      upgraded.version = '2.0.0';
+      return upgraded;
+    },
+    description: 'Upgraded v1.0.0 plan to v2.0.0 (Spouse toggle, Smart Meltdown modes, Income ownership)',
+  },
 ];
 
-/**
- * Migrate data from its current version to the latest.
- * @param {object} data — Plan data with a version field
- * @returns {object} { data, migrated, migrations }
- */
-export function migrateSchema(data) {
-  if (!data.version) {
-    // Very old format without version — assume 1.0.0
-    data.version = '1.0.0';
-  }
+export function migrateSchema(rawData) {
+  const dataCopy = JSON.parse(JSON.stringify(rawData));
+  if (!dataCopy.version) dataCopy.version = '1.0.0';
 
   const appliedMigrations = [];
-  let currentVersion = data.version;
+  let currentVersion = dataCopy.version;
+  let data = dataCopy;
 
-  // Apply migrations sequentially
   while (compareVersions(currentVersion, SCHEMA_VERSION) < 0) {
     const migration = MIGRATIONS.find(m => m.from === currentVersion);
     if (!migration) {
-      // No migration path found — try to fill in defaults
-      console.warn(`No migration from ${currentVersion} to next version. Applying defaults.`);
-      data = applyDefaults(data);
+      data = deepMerge(getEmptyPlan(), data);
       data.version = SCHEMA_VERSION;
       appliedMigrations.push({
         from: currentVersion,
@@ -193,8 +291,7 @@ export function migrateSchema(data) {
       });
       break;
     }
-
-    data = migration.migrate(JSON.parse(JSON.stringify(data)));
+    data = migration.migrate(data);
     appliedMigrations.push({
       from: migration.from,
       to: migration.to,
@@ -203,6 +300,12 @@ export function migrateSchema(data) {
     currentVersion = migration.to;
   }
 
+  // Always fill missing keys safely even on same version
+  data = deepMerge(getEmptyPlan(), data);
+  // Restore exact arrays (deepMerge preserves target arrays)
+  data.rentalProperties = Array.isArray(dataCopy.rentalProperties) ? dataCopy.rentalProperties : [];
+  data.otherIncome = Array.isArray(data.otherIncome) ? data.otherIncome : [];
+
   return {
     data,
     migrated: appliedMigrations.length > 0,
@@ -210,26 +313,14 @@ export function migrateSchema(data) {
   };
 }
 
-/**
- * Apply defaults for any missing fields.
- * This handles minor schema additions without explicit migrations.
- */
-function applyDefaults(data) {
-  const template = getEmptyPlan();
-
-  // Deep merge: template values fill in missing fields in data
-  return deepMerge(template, data);
-}
-
-/**
- * Deep merge: target values override source, source fills in missing.
- */
 function deepMerge(source, target) {
   const result = { ...source };
   for (const key of Object.keys(target)) {
     if (target[key] !== null && target[key] !== undefined) {
-      if (typeof target[key] === 'object' && !Array.isArray(target[key])
-          && typeof source[key] === 'object' && !Array.isArray(source[key])) {
+      if (
+        typeof target[key] === 'object' && !Array.isArray(target[key]) &&
+        typeof source[key] === 'object' && !Array.isArray(source[key])
+      ) {
         result[key] = deepMerge(source[key], target[key]);
       } else {
         result[key] = target[key];
@@ -240,122 +331,77 @@ function deepMerge(source, target) {
 }
 
 // ─── Export / Import ──────────────────────────────────────────────────────────
-
-/**
- * Export plan data as a JSON file download.
- * @param {object} data — Plan data
- * @param {string} filename — Filename for download
- */
 export async function exportToJSON(data, filename = 'retirement-plan.json') {
   data.lastModified = new Date().toISOString();
   data.version = SCHEMA_VERSION;
-
   const jsonStr = JSON.stringify(data, null, 2);
 
-  // Modern browsers (Chrome/Edge/Chromium WebViews) - Native Save As dialog
   if (window.showSaveFilePicker) {
     try {
       const handle = await window.showSaveFilePicker({
         suggestedName: filename,
-        types: [{
-          description: 'JSON File',
-          accept: { 'application/json': ['.json'] },
-        }],
+        types: [{ description: 'JSON File', accept: { 'application/json': ['.json'] } }],
       });
       const writable = await handle.createWritable();
       await writable.write(jsonStr);
       await writable.close();
-      return; // Success!
+      return;
     } catch (err) {
-      // If user cancelled, just return. Otherwise, fall back.
       if (err.name === 'AbortError') return;
-      console.warn('File System API failed, falling back to link click...', err);
     }
   }
 
-  // Fallback for Firefox / Safari / older browsers
   const blob = new Blob([jsonStr], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
   link.style.display = 'none';
-  
   document.body.appendChild(link);
   link.click();
-  
   setTimeout(() => {
-    if (document.body.contains(link)) {
-      document.body.removeChild(link);
-    }
+    if (document.body.contains(link)) document.body.removeChild(link);
     URL.revokeObjectURL(url);
   }, 2000);
 }
 
-/**
- * Import plan data from a JSON file.
- * @param {File} file — File object from file input
- * @returns {Promise<object>} { data, migrated, migrations, error }
- */
 export function importFromJSON(file) {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     const reader = new FileReader();
-
     reader.onload = (e) => {
       try {
         const rawData = JSON.parse(e.target.result);
-
-        // Validate basic structure
         if (typeof rawData !== 'object' || rawData === null) {
           resolve({ error: 'Invalid JSON: not an object' });
           return;
         }
-
-        // Migrate to latest version
         const { data, migrated, migrations } = migrateSchema(rawData);
-
         resolve({ data, migrated, migrations, error: null });
       } catch (err) {
         resolve({ error: `Failed to parse JSON: ${err.message}` });
       }
     };
-
-    reader.onerror = () => {
-      resolve({ error: 'Failed to read file' });
-    };
-
+    reader.onerror = () => resolve({ error: 'Failed to read file' });
     reader.readAsText(file);
   });
 }
 
-/**
- * Validate plan data structure.
- * @param {object} data
- * @returns {string[]} Array of validation errors (empty = valid)
- */
 export function validatePlanData(data) {
   const errors = [];
-
-  if (!data.version) errors.push('Missing version field');
   if (!data.settings) errors.push('Missing settings');
-  if (!data.person1) errors.push('Missing person1 data');
-
-  if (data.person1?.dateOfBirth) {
-    const dob = new Date(data.person1.dateOfBirth);
-    if (isNaN(dob.getTime())) errors.push('Person 1: Invalid date of birth');
+  if (!data.person1) errors.push('Missing Person 1 data');
+  if (!data.person1?.dateOfBirth) {
+    errors.push('Person 1 date of birth is required');
+  } else if (isNaN(new Date(data.person1.dateOfBirth).getTime())) {
+    errors.push('Person 1: Invalid date of birth');
   }
-
-  if (data.person2?.dateOfBirth) {
-    const dob = new Date(data.person2.dateOfBirth);
-    if (isNaN(dob.getTime()) && data.person2.dateOfBirth !== '') {
+  if (data.settings?.hasSpouse && data.person2?.dateOfBirth) {
+    if (isNaN(new Date(data.person2.dateOfBirth).getTime())) {
       errors.push('Person 2: Invalid date of birth');
     }
   }
-
-  // Validate retirement ages
   if (data.person1?.retirementAge && (data.person1.retirementAge < 30 || data.person1.retirementAge > 90)) {
     errors.push('Person 1: Retirement age must be between 30 and 90');
   }
-
   return errors;
 }

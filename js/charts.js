@@ -1,282 +1,422 @@
 /**
- * Charts Module — Chart.js Visualizations
- * Renders interactive financial charts for the retirement dashboard.
+ * Charts Module — Interactive Chart.js Visualizations (v2)
+ * Features:
+ * - Real (Today's $) / Nominal (Future $) scaling
+ * - All Person 1 + Person 2 withdrawals accurately included
+ * - True Net Spendable vs Target Spending (excludes reinvested meltdown proceeds)
+ * - Milestone vertical annotation lines (Retirement, CPP, OAS, Age 71 RRIF)
+ * - Optional Baseline A/B Scenario comparison overlay
+ * - Click-any-year callback to open the Year Audit Drawer
+ * - Theme-aware colors (Light & Dark mode)
  */
 
 let charts = {};
 
-/**
- * Initialize or update all charts with projection data.
- * @param {object[]} yearByYear — Year-by-year projection data
- * @param {object} summary — Summary statistics
- */
-export function renderAllCharts(yearByYear, summary) {
-  if (!yearByYear || yearByYear.length === 0) return;
+function getThemeColors() {
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  return {
+    text: isDark ? '#cbd5e1' : '#334155',
+    muted: isDark ? '#94a3b8' : '#64748b',
+    grid: isDark ? 'rgba(148, 163, 184, 0.10)' : 'rgba(15, 23, 42, 0.06)',
+    tooltipBg: isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.98)',
+    tooltipTitle: isDark ? '#f8fafc' : '#0f172a',
+    tooltipBody: isDark ? '#cbd5e1' : '#334155',
+    tooltipBorder: isDark ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.12)',
+    milestoneLine: isDark ? 'rgba(148, 163, 184, 0.45)' : 'rgba(71, 85, 105, 0.35)',
+    milestoneBg: isDark ? 'rgba(30, 41, 59, 0.9)' : 'rgba(241, 245, 249, 0.95)',
+    milestoneText: isDark ? '#e2e8f0' : '#334155',
+  };
+}
 
-  renderNetWorthChart(yearByYear);
-  renderIncomeSourcesChart(yearByYear);
-  renderTaxBreakdownChart(yearByYear);
-  renderIncomeVsSpendingChart(yearByYear);
+function scaleVal(val, row, useReal) {
+  if (!val) return 0;
+  return useReal ? Math.round(val / (row.inflationFactor || 1)) : Math.round(val);
+}
+
+function formatAxisDollar(v) {
+  const abs = Math.abs(v);
+  const sign = v < 0 ? '-' : '';
+  if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(1)}M`;
+  if (abs >= 1_000) return `${sign}$${Math.round(abs / 1_000)}K`;
+  return `${sign}$${Math.round(abs)}`;
 }
 
 /**
- * Net Worth Over Time — stacked area chart.
+ * Custom Chart.js plugin to draw clean vertical milestone markers (Retire, CPP, OAS, Age 71 RRIF).
  */
-function renderNetWorthChart(data) {
-  const ctx = document.getElementById('chart-net-worth');
-  if (!ctx) return;
+function createMilestonePlugin(milestones, theme) {
+  return {
+    id: 'milestoneLines',
+    afterDatasetsDraw(chart) {
+      if (!milestones || milestones.length === 0) return;
+      const { ctx, chartArea, scales } = chart;
+      if (!chartArea || !scales.x) return;
 
-  if (charts.netWorth) charts.netWorth.destroy();
+      ctx.save();
+      // De-duplicate labels at identical x-index
+      const byIndex = new Map();
+      for (const m of milestones) {
+        if (m.index < 0 || m.index >= chart.data.labels.length) continue;
+        if (!byIndex.has(m.index)) byIndex.set(m.index, []);
+        byIndex.get(m.index).push(m.label);
+      }
 
-  const labels = data.map(d => d.year);
+      byIndex.forEach((labels, idx) => {
+        const x = scales.x.getPixelForValue(idx);
+        if (x < chartArea.left || x > chartArea.right) return;
 
-  charts.netWorth = new Chart(ctx, {
-    type: 'line',
-    data: {
-      labels,
-      datasets: [
-        {
-          label: 'RRSP/RRIF',
-          data: data.map(d => d.person1RRSP + d.person1RRIF + d.person2RRSP + d.person2RRIF),
-          backgroundColor: 'rgba(99, 102, 241, 0.3)',
-          borderColor: 'rgba(99, 102, 241, 1)',
-          borderWidth: 2,
-          fill: true,
-          tension: 0.3,
-          pointRadius: 0,
-          pointHitRadius: 10,
-        },
-        {
-          label: 'TFSA',
-          data: data.map(d => d.person1TFSA + d.person2TFSA),
-          backgroundColor: 'rgba(16, 185, 129, 0.3)',
-          borderColor: 'rgba(16, 185, 129, 1)',
-          borderWidth: 2,
-          fill: true,
-          tension: 0.3,
-          pointRadius: 0,
-          pointHitRadius: 10,
-        },
-        {
-          label: 'Non-Registered',
-          data: data.map(d => d.person1NonReg + d.person2NonReg),
-          backgroundColor: 'rgba(245, 158, 11, 0.3)',
-          borderColor: 'rgba(245, 158, 11, 1)',
-          borderWidth: 2,
-          fill: true,
-          tension: 0.3,
-          pointRadius: 0,
-          pointHitRadius: 10,
-        },
-        {
-          label: 'Property Equity',
-          data: data.map(d => d.propertyEquity),
-          backgroundColor: 'rgba(236, 72, 153, 0.3)',
-          borderColor: 'rgba(236, 72, 153, 1)',
-          borderWidth: 2,
-          fill: true,
-          tension: 0.3,
-          pointRadius: 0,
-          pointHitRadius: 10,
-        },
-      ],
+        ctx.beginPath();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = theme.milestoneLine;
+        ctx.lineWidth = 1.2;
+        ctx.moveTo(x, chartArea.top);
+        ctx.lineTo(x, chartArea.bottom);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const text = labels.join(' · ');
+        ctx.font = '600 10px Inter, system-ui, sans-serif';
+        const textWidth = ctx.measureText(text).width;
+        const padX = 6;
+        const boxW = textWidth + padX * 2;
+        const boxH = 18;
+        let boxX = x - boxW / 2;
+        boxX = Math.max(chartArea.left + 2, Math.min(chartArea.right - boxW - 2, boxX));
+        const boxY = chartArea.top + 4;
+
+        ctx.fillStyle = theme.milestoneBg;
+        ctx.strokeStyle = theme.milestoneLine;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(boxX, boxY, boxW, boxH, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = theme.milestoneText;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, boxX + boxW / 2, boxY + boxH / 2 + 0.5);
+      });
+      ctx.restore();
     },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: {
-          position: 'top',
-          labels: { color: '#cbd5e1', font: { family: 'Inter', size: 12 }, usePointStyle: true, padding: 16, },
-        },
-        tooltip: {
-          backgroundColor: 'rgba(15, 23, 42, 0.95)',
-          titleColor: '#f1f5f9',
-          bodyColor: '#cbd5e1',
-          borderColor: 'rgba(99, 102, 241, 0.3)',
-          borderWidth: 1,
-          padding: 12,
-          callbacks: {
-            label: (ctx) => `${ctx.dataset.label}: $${ctx.parsed.y?.toLocaleString() || 0}`,
-          },
-        },
-      },
-      scales: {
-        x: {
-          ticks: { color: '#94a3b8', font: { family: 'Inter' }, maxTicksLimit: 15 },
-          grid: { color: 'rgba(148, 163, 184, 0.08)' },
-        },
-        y: {
-          stacked: true,
-          ticks: {
-            color: '#94a3b8',
-            font: { family: 'Inter' },
-            callback: (v) => '$' + (v >= 1000000 ? (v / 1000000).toFixed(1) + 'M' : (v / 1000).toFixed(0) + 'K'),
-          },
-          grid: { color: 'rgba(148, 163, 184, 0.08)' },
-        },
-      },
-    },
-  });
+  };
+}
+
+function extractMilestones(yearByYear, planData) {
+  const milestones = [];
+  const p1RetAge = planData?.person1?.retirementAge || 65;
+  const p1CppAge = planData?.person1?.cppStartAge || 65;
+  const p1OasAge = planData?.person1?.oasStartAge || 65;
+
+  const findAgeIdx = (age) => yearByYear.findIndex(y => y.person1Age === age);
+  const retIdx = findAgeIdx(p1RetAge);
+  if (retIdx > 0) milestones.push({ index: retIdx, label: `Retire (${p1RetAge})` });
+
+  const cppIdx = findAgeIdx(p1CppAge);
+  if (cppIdx >= 0 && (planData?.person1?.cppPercentOfMax ?? 60) > 0) {
+    milestones.push({ index: cppIdx, label: `CPP (${p1CppAge})` });
+  }
+
+  const oasIdx = findAgeIdx(p1OasAge);
+  if (oasIdx >= 0 && (planData?.person1?.oasYearsInCanada ?? 40) >= 10) {
+    milestones.push({ index: oasIdx, label: `OAS (${p1OasAge})` });
+  }
+
+  const rrifIdx = findAgeIdx(72);
+  if (rrifIdx >= 0) milestones.push({ index: rrifIdx, label: 'RRIF Min (72)' });
+
+  return milestones;
 }
 
 /**
- * Income Sources by Year — stacked bar chart (retirement years only).
+ * Render the main stage primary chart based on selected chart mode:
+ * 'networth' | 'income' | 'taxes'
  */
-function renderIncomeSourcesChart(data) {
-  const ctx = document.getElementById('chart-income-sources');
-  if (!ctx) return;
+export function renderPrimaryChart(yearByYear, options = {}) {
+  const {
+    mode = 'networth',
+    useReal = true,
+    baseline = null,
+    planData = null,
+    onSelectYear = null,
+  } = options;
 
-  if (charts.incomeSources) charts.incomeSources.destroy();
+  const canvas = document.getElementById('chart-primary');
+  if (!canvas || !yearByYear || yearByYear.length === 0) return;
 
-  // Show every year but limit ticks
-  const labels = data.map(d => d.year);
+  if (charts.primary) charts.primary.destroy();
 
-  charts.incomeSources = new Chart(ctx, {
-    type: 'bar',
-    data: {
-      labels,
-      datasets: [
-        {
-          label: 'Employment',
-          data: data.map(d => d.person1Employment + d.person2Employment),
-          backgroundColor: 'rgba(59, 130, 246, 0.8)',
-          borderRadius: 2,
-        },
-        {
-          label: 'CPP',
-          data: data.map(d => d.person1CPP + d.person2CPP),
-          backgroundColor: 'rgba(16, 185, 129, 0.8)',
-          borderRadius: 2,
-        },
-        {
-          label: 'OAS',
-          data: data.map(d => d.person1OAS + d.person2OAS),
-          backgroundColor: 'rgba(34, 197, 94, 0.8)',
-          borderRadius: 2,
-        },
-        {
-          label: 'RRSP/RRIF',
-          data: data.map(d => d.person1RRSPWithdrawal + d.person1RRIFWithdrawal + d.person2RRIFWithdrawal),
-          backgroundColor: 'rgba(99, 102, 241, 0.8)',
-          borderRadius: 2,
-        },
-        {
-          label: 'TFSA',
-          data: data.map(d => d.person1TFSAWithdrawal + d.person2TFSAWithdrawal),
-          backgroundColor: 'rgba(168, 85, 247, 0.8)',
-          borderRadius: 2,
-        },
-        {
-          label: 'Non-Registered',
-          data: data.map(d => d.person1NonRegWithdrawal),
-          backgroundColor: 'rgba(245, 158, 11, 0.8)',
-          borderRadius: 2,
-        },
-        {
-          label: 'Rental',
-          data: data.map(d => d.rentalNetIncome),
-          backgroundColor: 'rgba(236, 72, 153, 0.8)',
-          borderRadius: 2,
-        },
-        {
-          label: 'Other',
-          data: data.map(d => d.otherIncome),
-          backgroundColor: 'rgba(148, 163, 184, 0.8)',
-          borderRadius: 2,
-        },
-      ],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: {
-          position: 'top',
-          labels: { color: '#cbd5e1', font: { family: 'Inter', size: 11 }, usePointStyle: true, padding: 12 },
-        },
-        tooltip: {
-          backgroundColor: 'rgba(15, 23, 42, 0.95)',
-          titleColor: '#f1f5f9',
-          bodyColor: '#cbd5e1',
-          borderColor: 'rgba(99, 102, 241, 0.3)',
-          borderWidth: 1,
-          padding: 12,
-          callbacks: {
-            label: (ctx) => `${ctx.dataset.label}: $${ctx.parsed.y?.toLocaleString() || 0}`,
-          },
-        },
-      },
-      scales: {
-        x: {
-          stacked: true,
-          ticks: { color: '#94a3b8', font: { family: 'Inter' }, maxTicksLimit: 15 },
-          grid: { color: 'rgba(148, 163, 184, 0.08)' },
-        },
-        y: {
-          stacked: true,
-          ticks: {
-            color: '#94a3b8',
-            font: { family: 'Inter' },
-            callback: (v) => '$' + (v / 1000).toFixed(0) + 'K',
-          },
-          grid: { color: 'rgba(148, 163, 184, 0.08)' },
-        },
-      },
-    },
-  });
-}
+  const theme = getThemeColors();
+  const labels = yearByYear.map(d => `${d.year} (${d.person1Age})`);
+  const milestones = extractMilestones(yearByYear, planData);
+  const milestonePlugin = createMilestonePlugin(milestones, theme);
 
-/**
- * Tax Breakdown — donut chart for a specific year (retirement year).
- */
-function renderTaxBreakdownChart(data) {
-  const ctx = document.getElementById('chart-tax-breakdown');
-  if (!ctx) return;
+  const onClick = (evt, elements) => {
+    if (!onSelectYear) return;
+    if (elements && elements.length > 0) {
+      const idx = elements[0].index;
+      if (yearByYear[idx]) onSelectYear(yearByYear[idx].year);
+    }
+  };
 
-  if (charts.taxBreakdown) charts.taxBreakdown.destroy();
-
-  // Use the first full retirement year
-  const retYear = data.find(d => d.person1Retired) || data[0];
-
-  const afterTax = Math.max(0, retYear.householdAfterTaxIncome);
-  const tax = retYear.householdTax;
-
-  charts.taxBreakdown = new Chart(ctx, {
-    type: 'doughnut',
-    data: {
-      labels: ['After-Tax Income', 'Tax Paid'],
-      datasets: [{
-        data: [afterTax, tax],
-        backgroundColor: [
-          'rgba(16, 185, 129, 0.8)',
-          'rgba(239, 68, 68, 0.8)',
-        ],
-        borderColor: [
-          'rgba(16, 185, 129, 1)',
-          'rgba(239, 68, 68, 1)',
-        ],
+  if (mode === 'networth') {
+    const datasets = [
+      {
+        label: 'RRSP / RRIF',
+        data: yearByYear.map(d => scaleVal(d.person1RRSP + d.person1RRIF + d.person2RRSP + d.person2RRIF, d, useReal)),
+        backgroundColor: 'rgba(99, 102, 241, 0.28)',
+        borderColor: '#6366f1',
         borderWidth: 2,
-        hoverOffset: 10,
-      }],
+        fill: true,
+        tension: 0.25,
+        pointRadius: 0,
+        pointHoverRadius: 5,
+        stack: 'nw',
+      },
+      {
+        label: 'TFSA (Tax-Free)',
+        data: yearByYear.map(d => scaleVal(d.person1TFSA + d.person2TFSA, d, useReal)),
+        backgroundColor: 'rgba(16, 185, 129, 0.30)',
+        borderColor: '#10b981',
+        borderWidth: 2,
+        fill: true,
+        tension: 0.25,
+        pointRadius: 0,
+        pointHoverRadius: 5,
+        stack: 'nw',
+      },
+      {
+        label: 'Non-Registered',
+        data: yearByYear.map(d => scaleVal(d.person1NonReg + d.person2NonReg, d, useReal)),
+        backgroundColor: 'rgba(245, 158, 11, 0.28)',
+        borderColor: '#f59e0b',
+        borderWidth: 2,
+        fill: true,
+        tension: 0.25,
+        pointRadius: 0,
+        pointHoverRadius: 5,
+        stack: 'nw',
+      },
+    ];
+
+    const hasProp = yearByYear.some(d => d.propertyEquity > 0);
+    if (hasProp) {
+      datasets.push({
+        label: 'Property Equity',
+        data: yearByYear.map(d => scaleVal(d.propertyEquity, d, useReal)),
+        backgroundColor: 'rgba(236, 72, 153, 0.24)',
+        borderColor: '#ec4899',
+        borderWidth: 2,
+        fill: true,
+        tension: 0.25,
+        pointRadius: 0,
+        pointHoverRadius: 5,
+        stack: 'nw',
+      });
+    }
+
+    if (baseline && baseline.yearByYear) {
+      const baseByYear = new Map(baseline.yearByYear.map(y => [y.year, y]));
+      datasets.push({
+        label: 'Pinned Baseline (Total NW)',
+        data: yearByYear.map(d => {
+          const b = baseByYear.get(d.year);
+          return b ? scaleVal(b.totalNetWorth, b, useReal) : null;
+        }),
+        borderColor: '#64748b',
+        borderDash: [6, 4],
+        borderWidth: 2.5,
+        fill: false,
+        tension: 0.25,
+        pointRadius: 0,
+        pointHoverRadius: 5,
+        stack: 'baseline',
+      });
+    }
+
+    charts.primary = new Chart(canvas, {
+      type: 'line',
+      data: { labels, datasets },
+      plugins: [milestonePlugin],
+      options: buildCommonOptions(theme, {
+        stackedY: true,
+        onClick,
+        footerTotal: true,
+      }),
+    });
+    return;
+  }
+
+  if (mode === 'income') {
+    const datasets = [
+      {
+        label: 'Employment',
+        data: yearByYear.map(d => scaleVal(d.person1Employment + d.person2Employment, d, useReal)),
+        backgroundColor: '#3b82f6',
+        borderRadius: 2,
+        stack: 'inc',
+      },
+      {
+        label: 'CPP',
+        data: yearByYear.map(d => scaleVal(d.person1CPP + d.person2CPP, d, useReal)),
+        backgroundColor: '#06b6d4',
+        borderRadius: 2,
+        stack: 'inc',
+      },
+      {
+        label: 'OAS',
+        data: yearByYear.map(d => scaleVal(d.person1OAS + d.person2OAS, d, useReal)),
+        backgroundColor: '#14b8a6',
+        borderRadius: 2,
+        stack: 'inc',
+      },
+      {
+        label: 'RRSP / RRIF',
+        data: yearByYear.map(d => scaleVal(
+          d.person1RRSPWithdrawal + d.person1RRIFWithdrawal + d.person2RRSPWithdrawal + d.person2RRIFWithdrawal, d, useReal
+        )),
+        backgroundColor: '#6366f1',
+        borderRadius: 2,
+        stack: 'inc',
+      },
+      {
+        label: 'Non-Registered',
+        data: yearByYear.map(d => scaleVal(d.person1NonRegWithdrawal + d.person2NonRegWithdrawal, d, useReal)),
+        backgroundColor: '#f59e0b',
+        borderRadius: 2,
+        stack: 'inc',
+      },
+      {
+        label: 'TFSA (Tax-Free)',
+        data: yearByYear.map(d => scaleVal(d.person1TFSAWithdrawal + d.person2TFSAWithdrawal, d, useReal)),
+        backgroundColor: '#10b981',
+        borderRadius: 2,
+        stack: 'inc',
+      },
+    ];
+
+    if (yearByYear.some(d => d.rentalNetIncome !== 0)) {
+      datasets.push({
+        label: 'Rental Net',
+        data: yearByYear.map(d => scaleVal(d.rentalNetIncome, d, useReal)),
+        backgroundColor: '#ec4899',
+        borderRadius: 2,
+        stack: 'inc',
+      });
+    }
+    if (yearByYear.some(d => d.otherIncome > 0)) {
+      datasets.push({
+        label: 'Other / Pension',
+        data: yearByYear.map(d => scaleVal(d.otherIncome, d, useReal)),
+        backgroundColor: '#8b5cf6',
+        borderRadius: 2,
+        stack: 'inc',
+      });
+    }
+
+    // Target Spending Overlay Line
+    datasets.push({
+      type: 'line',
+      label: 'Target Spending (After-Tax)',
+      data: yearByYear.map(d => d.anyRetired ? scaleVal(d.targetSpending, d, useReal) : null),
+      borderColor: '#e11d48',
+      borderDash: [6, 4],
+      borderWidth: 2.2,
+      pointRadius: 0,
+      pointHoverRadius: 5,
+      fill: false,
+      order: 0,
+    });
+
+    charts.primary = new Chart(canvas, {
+      type: 'bar',
+      data: { labels, datasets },
+      plugins: [milestonePlugin],
+      options: buildCommonOptions(theme, {
+        stackedX: true,
+        stackedY: true,
+        onClick,
+        footerTotal: false,
+      }),
+    });
+    return;
+  }
+
+  // mode === 'taxes'
+  const datasets = [
+    {
+      label: 'Income & Payroll Tax',
+      data: yearByYear.map(d => scaleVal(d.householdTax - (d.person1OASClawback + d.person2OASClawback), d, useReal)),
+      backgroundColor: 'rgba(239, 68, 68, 0.72)',
+      borderRadius: 3,
+      stack: 'tax',
+      yAxisID: 'y',
     },
+    {
+      label: 'OAS Clawback (15%)',
+      data: yearByYear.map(d => scaleVal(d.person1OASClawback + d.person2OASClawback, d, useReal)),
+      backgroundColor: '#be123c',
+      borderRadius: 3,
+      stack: 'tax',
+      yAxisID: 'y',
+    },
+    {
+      type: 'line',
+      label: 'Effective Tax Rate (%)',
+      data: yearByYear.map(d => d.householdPreTaxIncome > 0 ? Math.round((d.householdTax / d.householdPreTaxIncome) * 1000) / 10 : 0),
+      borderColor: '#2563eb',
+      borderWidth: 2.2,
+      tension: 0.25,
+      pointRadius: 0,
+      pointHoverRadius: 5,
+      fill: false,
+      yAxisID: 'y1',
+    },
+  ];
+
+  charts.primary = new Chart(canvas, {
+    type: 'bar',
+    data: { labels, datasets },
+    plugins: [milestonePlugin],
     options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      cutout: '65%',
+      ...buildCommonOptions(theme, { stackedX: true, stackedY: true, onClick }),
+      scales: {
+        x: {
+          stacked: true,
+          ticks: { color: theme.muted, font: { family: 'Inter', size: 11 }, maxTicksLimit: 12 },
+          grid: { display: false },
+        },
+        y: {
+          stacked: true,
+          position: 'left',
+          ticks: { color: theme.muted, font: { family: 'Inter', size: 11 }, callback: formatAxisDollar },
+          grid: { color: theme.grid },
+        },
+        y1: {
+          position: 'right',
+          min: 0,
+          max: 60,
+          ticks: { color: '#2563eb', font: { family: 'Inter', size: 11 }, callback: v => `${v}%` },
+          grid: { drawOnChartArea: false },
+        },
+      },
       plugins: {
         legend: {
-          position: 'bottom',
-          labels: { color: '#cbd5e1', font: { family: 'Inter', size: 12 }, usePointStyle: true, padding: 16 },
+          position: 'top',
+          align: 'start',
+          labels: { color: theme.text, font: { family: 'Inter', size: 11.5 }, usePointStyle: true, boxWidth: 8, padding: 14 },
         },
         tooltip: {
-          backgroundColor: 'rgba(15, 23, 42, 0.95)',
-          titleColor: '#f1f5f9',
-          bodyColor: '#cbd5e1',
+          backgroundColor: theme.tooltipBg,
+          titleColor: theme.tooltipTitle,
+          bodyColor: theme.tooltipBody,
+          borderColor: theme.tooltipBorder,
+          borderWidth: 1,
+          padding: 12,
           callbacks: {
-            label: (ctx) => `${ctx.label}: $${ctx.parsed?.toLocaleString() || 0}`,
+            label: (ctx) => ctx.dataset.yAxisID === 'y1'
+              ? `${ctx.dataset.label}: ${ctx.parsed.y}%`
+              : `${ctx.dataset.label}: $${(ctx.parsed.y || 0).toLocaleString()}`,
           },
         },
       },
@@ -285,87 +425,120 @@ function renderTaxBreakdownChart(data) {
 }
 
 /**
- * After-Tax Income vs Spending Target — line chart with surplus/deficit.
+ * Secondary Chart: Net Spendable Cash Flow vs Target Spending (Retirement Years)
+ * Fixes the v1 bug by plotting TRUE netSpendable (excluding reinvested meltdown proceeds).
  */
-function renderIncomeVsSpendingChart(data) {
-  const ctx = document.getElementById('chart-income-vs-spending');
-  if (!ctx) return;
+export function renderCashFlowChart(yearByYear, options = {}) {
+  const { useReal = true, onSelectYear = null } = options;
+  const canvas = document.getElementById('chart-cashflow');
+  if (!canvas || !yearByYear || yearByYear.length === 0) return;
 
-  if (charts.incomeVsSpending) charts.incomeVsSpending.destroy();
+  if (charts.cashflow) charts.cashflow.destroy();
 
-  const labels = data.map(d => d.year);
+  const retYears = yearByYear.filter(d => d.anyRetired);
+  const rows = retYears.length > 0 ? retYears : yearByYear;
+  const theme = getThemeColors();
+  const labels = rows.map(d => `${d.year} (${d.person1Age})`);
 
-  charts.incomeVsSpending = new Chart(ctx, {
+  charts.cashflow = new Chart(canvas, {
     type: 'line',
     data: {
       labels,
       datasets: [
         {
-          label: 'After-Tax Income',
-          data: data.map(d => d.householdAfterTaxIncome),
-          borderColor: 'rgba(16, 185, 129, 1)',
-          backgroundColor: 'rgba(16, 185, 129, 0.1)',
+          label: 'Net Spendable Cash',
+          data: rows.map(d => scaleVal(d.netSpendable, d, useReal)),
+          borderColor: '#10b981',
+          backgroundColor: 'rgba(16, 185, 129, 0.12)',
           borderWidth: 2.5,
-          fill: false,
-          tension: 0.3,
+          fill: true,
+          tension: 0.2,
           pointRadius: 0,
-          pointHitRadius: 10,
+          pointHoverRadius: 5,
         },
         {
           label: 'Target Spending',
-          data: data.map(d => d.targetSpending),
-          borderColor: 'rgba(239, 68, 68, 0.8)',
-          borderDash: [8, 4],
+          data: rows.map(d => scaleVal(d.targetSpending, d, useReal)),
+          borderColor: '#e11d48',
+          borderDash: [6, 4],
           borderWidth: 2,
           fill: false,
-          tension: 0.3,
+          tension: 0.2,
           pointRadius: 0,
-          pointHitRadius: 10,
+          pointHoverRadius: 5,
         },
       ],
     },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: {
-          position: 'top',
-          labels: { color: '#cbd5e1', font: { family: 'Inter', size: 12 }, usePointStyle: true, padding: 16 },
-        },
-        tooltip: {
-          backgroundColor: 'rgba(15, 23, 42, 0.95)',
-          titleColor: '#f1f5f9',
-          bodyColor: '#cbd5e1',
-          borderColor: 'rgba(99, 102, 241, 0.3)',
-          borderWidth: 1,
-          padding: 12,
-          callbacks: {
-            label: (ctx) => `${ctx.dataset.label}: $${ctx.parsed.y?.toLocaleString() || 0}`,
-          },
-        },
+    options: buildCommonOptions(theme, {
+      stackedY: false,
+      onClick: (evt, elements) => {
+        if (onSelectYear && elements?.length > 0) {
+          const row = rows[elements[0].index];
+          if (row) onSelectYear(row.year);
+        }
       },
-      scales: {
-        x: {
-          ticks: { color: '#94a3b8', font: { family: 'Inter' }, maxTicksLimit: 15 },
-          grid: { color: 'rgba(148, 163, 184, 0.08)' },
-        },
-        y: {
-          ticks: {
-            color: '#94a3b8',
-            font: { family: 'Inter' },
-            callback: (v) => '$' + (v / 1000).toFixed(0) + 'K',
-          },
-          grid: { color: 'rgba(148, 163, 184, 0.08)' },
-        },
-      },
-    },
+    }),
   });
 }
 
-/**
- * Destroy all charts (cleanup).
- */
+function buildCommonOptions(theme, { stackedX = false, stackedY = false, onClick = null, footerTotal = false } = {}) {
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { mode: 'index', intersect: false },
+    onClick,
+    onHover: (evt, elements) => {
+      if (evt.native && evt.native.target) {
+        evt.native.target.style.cursor = elements.length > 0 ? 'pointer' : 'default';
+      }
+    },
+    plugins: {
+      legend: {
+        position: 'top',
+        align: 'start',
+        labels: {
+          color: theme.text,
+          font: { family: 'Inter, system-ui, sans-serif', size: 11.5 },
+          usePointStyle: true,
+          boxWidth: 8,
+          padding: 14,
+        },
+      },
+      tooltip: {
+        backgroundColor: theme.tooltipBg,
+        titleColor: theme.tooltipTitle,
+        bodyColor: theme.tooltipBody,
+        borderColor: theme.tooltipBorder,
+        borderWidth: 1,
+        padding: 12,
+        callbacks: {
+          label: (ctx) => `${ctx.dataset.label}: $${(ctx.parsed.y || 0).toLocaleString()}`,
+          footer: footerTotal
+            ? (items) => {
+                const nwItems = items.filter(i => i.dataset.stack === 'nw');
+                const sum = nwItems.reduce((s, i) => s + (i.parsed.y || 0), 0);
+                return `Total Net Worth: $${sum.toLocaleString()}  (Click to inspect)`;
+              }
+            : () => 'Click bar/point to open Year Audit',
+        },
+      },
+    },
+    scales: {
+      x: {
+        stacked: stackedX,
+        ticks: { color: theme.muted, font: { family: 'Inter', size: 11 }, maxTicksLimit: 12 },
+        grid: { display: false },
+      },
+      y: {
+        stacked: stackedY,
+        beginAtZero: true,
+        ticks: { color: theme.muted, font: { family: 'Inter', size: 11 }, callback: formatAxisDollar },
+        grid: { color: theme.grid },
+      },
+    },
+  };
+}
+
 export function destroyAllCharts() {
   for (const key of Object.keys(charts)) {
     if (charts[key]) {
