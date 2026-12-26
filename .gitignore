@@ -9,8 +9,11 @@ Thumbs.db
 *.swo
 *~
 
-# Test files
+# Personal / Test plan files (never commit private financial data)
 test_*.json
+test.json
+*_plan.json
+assets/*.json
 
 # Node (if using npx serve)
 node_modules/
