@@ -13,7 +13,7 @@ import {
   saveDraftToLocalStorage,
   loadDraftFromLocalStorage,
   clearDraftFromLocalStorage,
-} from './dataManager.js?v=2.4';
+} from './dataManager.js?v=2.5';
 import {
   PROVINCE_LIST,
   PROVINCIAL_BRACKETS,
@@ -29,12 +29,12 @@ import {
   RRIF_MIN_WITHDRAWAL,
   TAX_YEAR,
   DEFAULTS,
-} from './constants.js?v=2.4';
-import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.4';
-import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.4';
-import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.4';
-import { runProjection } from './retirementEngine.js?v=2.4';
-import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.4';
+} from './constants.js?v=2.5';
+import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.5';
+import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.5';
+import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.5';
+import { runProjection } from './retirementEngine.js?v=2.5';
+import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.5';
 
 // ─── Application State ────────────────────────────────────────────────────────
 let planData = null;
@@ -1228,9 +1228,14 @@ function renderTable() {
       const sel = uiState.selectedYear === r.year ? 'is-selected' : '';
       const retCls = r.anyRetired ? 'is-retired' : '';
 
+      const isStaggered = Boolean(r.person2Age) && (r.person1Retired !== r.person2Retired);
+      const ageCell = isStaggered
+        ? `${r.person1Age}<small style="color:${r.person1Retired ? 'var(--primary)' : 'var(--text-muted)'};">(${r.person1Retired ? t('tagRetShort') : t('tagWorkShort')})</small> / ${r.person2Age}<small style="color:${r.person2Retired ? 'var(--primary)' : 'var(--text-muted)'};">(${r.person2Retired ? t('tagRetShort') : t('tagWorkShort')})</small>`
+        : `${r.person1Age}${r.person2Age ? ' / ' + r.person2Age : ''}`;
+
       return `<tr class="${retCls} ${sel}" data-year="${r.year}">
         <td class="mono">${r.year}</td>
-        <td class="mono">${r.person1Age}${r.person2Age ? ' / ' + r.person2Age : ''}</td>
+        <td class="mono">${ageCell}</td>
         <td class="num">${emp ? formatCurrency(emp) : '–'}</td>
         <td class="num">${gov ? formatCurrency(gov) : '–'}</td>
         <td class="num">${oth ? formatCurrency(oth) : '–'}</td>
@@ -1345,9 +1350,11 @@ function openAuditDrawer(year) {
     : t('unitNom', { year: row.year });
   const agesStr = `${row.person1Age}${row.person2Age ? ' / ' + row.person2Age : ''}`;
 
+  const isStaggered = Boolean(row.person2Age) && (row.person1Retired !== row.person2Retired);
+  const phaseLabel = !row.anyRetired ? t('phaseAcc') : (isStaggered ? t('phasePartial') : t('phaseRet'));
   setText('drawer-title', t('drawerTitle', { year: row.year, ages: agesStr }));
   setText('drawer-subtitle', t('drawerSub', {
-    phase: row.anyRetired ? t('phaseRet') : t('phaseAcc'),
+    phase: phaseLabel,
     unit: dollarLabel,
     cpi: row.inflationFactor.toFixed(2),
   }));
@@ -1377,6 +1384,7 @@ function openAuditDrawer(year) {
       <div class="waterfall-row"><span>${t('audFixedIn')}</span><span class="mono">${formatCurrency(sc(fixedIn))}</span></div>
       <div class="waterfall-row"><span>${t('audWithdrawals')}</span><span class="mono">${formatCurrency(sc(totalWithdrawals))}</span></div>
       <div class="waterfall-row" style="color:var(--danger);"><span>${t('audTaxes')}</span><span class="mono">−${formatCurrency(sc(row.householdTax))}</span></div>
+      ${row.workingSavedTotal > 0 ? `<div class="waterfall-row"><span>${t('audWorkingSaved')}</span><span class="mono">−${formatCurrency(sc(row.workingSavedTotal))}</span></div>` : ''}
       ${totalMeltReinv > 0 ? `<div class="waterfall-row" style="color:var(--success);"><span>${t('audMeltReinv')}</span><span class="mono">−${formatCurrency(sc(totalMeltReinv))}</span></div>` : ''}
       <div class="waterfall-row total"><span>${t('audNetSpendable')}</span><span class="mono">${formatCurrency(sc(row.netSpendable))}</span></div>
       ${row.anyRetired ? `

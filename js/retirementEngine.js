@@ -204,16 +204,23 @@ export function runProjection(planData) {
     const p2ReturnNonReg = (person2.nonRegReturnRate ?? DEFAULTS.nominalReturnNonReg * 100) / 100;
 
     // ── Pre-retirement Planned Contributions ──────────────────────────────────
+    // In a staggered retirement year (one spouse retired, one still working), if fixed
+    // income alone cannot cover household spending, pause voluntary new contributions so
+    // the retired spouse isn't forced to drain RRSP just to fund the working spouse's deposits.
+    const staggeredNeedDrawdown = anyRetired && !bothRetired && (totalFixedIncome * 0.75 < targetSpendingNominal);
     const p1WorkingContrib = {
-      rrsp: p1Retired ? 0 : (person1.rrspAnnualContribution || 0),
-      tfsa: p1Retired ? 0 : Math.min(person1.tfsaAnnualContribution || 0, Math.max(0, p1AvailableTFSARoom)),
-      nonReg: p1Retired ? 0 : (person1.nonRegAnnualContribution || 0),
+      rrsp: (p1Retired || staggeredNeedDrawdown) ? 0 : (person1.rrspAnnualContribution || 0),
+      tfsa: (p1Retired || staggeredNeedDrawdown) ? 0 : Math.min(person1.tfsaAnnualContribution || 0, Math.max(0, p1AvailableTFSARoom)),
+      nonReg: (p1Retired || staggeredNeedDrawdown) ? 0 : (person1.nonRegAnnualContribution || 0),
     };
     const p2WorkingContrib = {
-      rrsp: (!hasSpouse || p2Retired) ? 0 : (person2.rrspAnnualContribution || 0),
-      tfsa: (!hasSpouse || p2Retired) ? 0 : Math.min(person2.tfsaAnnualContribution || 0, Math.max(0, p2AvailableTFSARoom)),
-      nonReg: (!hasSpouse || p2Retired) ? 0 : (person2.nonRegAnnualContribution || 0),
+      rrsp: (!hasSpouse || p2Retired || staggeredNeedDrawdown) ? 0 : (person2.rrspAnnualContribution || 0),
+      tfsa: (!hasSpouse || p2Retired || staggeredNeedDrawdown) ? 0 : Math.min(person2.tfsaAnnualContribution || 0, Math.max(0, p2AvailableTFSARoom)),
+      nonReg: (!hasSpouse || p2Retired || staggeredNeedDrawdown) ? 0 : (person2.nonRegAnnualContribution || 0),
     };
+    if (staggeredNeedDrawdown) {
+      logStep(`Staggered retirement transition year (one spouse retired, one working): paused voluntary savings contributions so RRSP isn't drawn unnecessarily to fund deposits.`);
+    }
 
     // ── Iterative Exact Tax & Withdrawal Solver ───────────────────────────────
     const maxIterations = 12;
@@ -644,6 +651,10 @@ export function runProjection(planData) {
       person1TFSAContribution: Math.round(p1TFSAContribUsed),
       person2RRSPContribution: Math.round(p2WorkingContrib.rrsp),
       person2TFSAContribution: Math.round(p2TFSAContribUsed),
+      workingSavedTotal: Math.round(
+        p1WorkingContrib.rrsp + p1WorkingContrib.tfsa + p1WorkingContrib.nonReg +
+        p2WorkingContrib.rrsp + p2WorkingContrib.tfsa + p2WorkingContrib.nonReg
+      ),
 
       // Ending Account Balances
       person1RRSP: Math.round(state.p1.rrspBalance),

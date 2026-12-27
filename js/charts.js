@@ -2,7 +2,7 @@
  * Charts Module — Interactive Bilingual Chart.js Visualizations (v2)
  */
 
-import { t } from './i18n.js?v=2.4';
+import { t } from './i18n.js?v=2.5';
 
 let charts = {};
 
