@@ -233,6 +233,7 @@ export function runProjection(planData) {
     let p1MeltdownTax = 0, p2MeltdownTax = 0;
     let p1MeltdownToTFSA = 0, p2MeltdownToTFSA = 0;
     let p1MeltdownToNonReg = 0, p2MeltdownToNonReg = 0;
+    let p1NonRegToTFSA = 0, p2NonRegToTFSA = 0;
     let p1Tax = null, p2Tax = null;
     let splitInfo = { splitAmount: 0, direction: null, taxSaved: 0 };
     let p1NonRegTmp = null, p2NonRegTmp = null;
@@ -302,24 +303,34 @@ export function runProjection(planData) {
       p1MeltdownTax = 0; p2MeltdownTax = 0;
       p1MeltdownToTFSA = 0; p2MeltdownToTFSA = 0;
       p1MeltdownToNonReg = 0; p2MeltdownToNonReg = 0;
+      p1NonRegToTFSA = 0; p2NonRegToTFSA = 0;
 
-      // 1) Base spending withdrawals (supports staggered or joint retirement)
+      // 1) Base spending withdrawals — Household Tax-Bracket Equalization
+      // Automatically splits required withdrawals between spouses so both land in the
+      // same marginal tax bracket (allows a low-income working spouse to legally draw RRSP
+      // to prevent the other spouse from hitting 45%+ brackets, while never drawing from a
+      // high-income working spouse).
       if (anyRetired && requestedShortfall > 0) {
+        const p1Alloc = person1.nonRegAllocation || { capitalGainsPct: 0.5 };
+        const p2Alloc = person2.nonRegAllocation || { capitalGainsPct: 0.5 };
+        const p1NRPassiveEst = state.p1.nonRegBalance * p1ReturnNonReg * Math.max(0, 1 - (p1Alloc.capitalGainsPct ?? 0.5));
+        const p2NRPassiveEst = state.p2.nonRegBalance * p2ReturnNonReg * Math.max(0, 1 - (p2Alloc.capitalGainsPct ?? 0.5));
+
         const p1FixedTaxable = p1Employment + p1Benefits.cpp + p1Benefits.oas + p1RentalNet + p1OtherIncome + p1EligiblePension;
         const p2FixedTaxable = p2Employment + p2Benefits.cpp + p2Benefits.oas + p2RentalNet + p2OtherIncome + p2EligiblePension;
 
         const p1Balances = { rrsp: state.p1.rrspBalance, rrif: state.p1.rrifBalance, tfsa: state.p1.tfsaBalance, nonReg: state.p1.nonRegBalance };
         const p2Balances = { rrsp: state.p2.rrspBalance, rrif: state.p2.rrifBalance, tfsa: state.p2.tfsaBalance, nonReg: state.p2.nonRegBalance };
 
-        // Allocate shortfall across retired spouse(s); if one is still working, retired spouse draws first
         let p1Share = 0, p2Share = 0;
-        if (bothRetired && hasSpouse) {
-          p1Share = requestedShortfall * 0.5;
-          p2Share = requestedShortfall * 0.5;
-        } else if (p1Retired) {
+        if (hasSpouse) {
+          const p1Base = p1FixedTaxable + p1RRIFMin + p1NRPassiveEst;
+          const p2Base = p2FixedTaxable + p2RRIFMin + p2NRPassiveEst;
+          const targetEach = (p1Base + p2Base + requestedShortfall) / 2;
+          p1Share = Math.min(requestedShortfall, Math.max(0, targetEach - p1Base));
+          p2Share = Math.max(0, requestedShortfall - p1Share);
+        } else {
           p1Share = requestedShortfall;
-        } else if (p2Retired) {
-          p2Share = requestedShortfall;
         }
 
         // First pass
@@ -359,16 +370,30 @@ export function runProjection(planData) {
         }
       }
 
-      // Compute Non-Reg BEFORE meltdown reinvestment (for baseline tax)
+      // 1b) Annual Non-Registered -> TFSA Automatic Top-Up (Tax-Efficient Asset Sheltering)
+      // Shifts up to this year's annual TFSA limit from taxable Non-Registered into tax-free TFSA
+      // every retirement year (modeling CRA deemed disposition capital gains accurately).
+      const p1RoomLeftForNR = Math.max(0, p1AvailableTFSARoom - p1WorkingContrib.tfsa);
+      const p2RoomLeftForNR = hasSpouse ? Math.max(0, p2AvailableTFSARoom - p2WorkingContrib.tfsa) : 0;
+      const p1NRRem = Math.max(0, state.p1.nonRegBalance - p1Withdrawals.nonReg);
+      const p2NRRem = hasSpouse ? Math.max(0, state.p2.nonRegBalance - p2Withdrawals.nonReg) : 0;
+      if (anyRetired) {
+        p1NonRegToTFSA = Math.min(p1RoomLeftForNR, tfsaAnnualNewLimit, p1NRRem);
+        if (hasSpouse) {
+          p2NonRegToTFSA = Math.min(p2RoomLeftForNR, tfsaAnnualNewLimit, p2NRRem);
+        }
+      }
+
+      // Compute Non-Reg BEFORE meltdown reinvestment (includes Non-Reg->TFSA deemed disposition!)
       const p1BaseNonReg = projectNonRegistered(
         state.p1.nonRegBalance, state.p1.nonRegACB,
-        p1WorkingContrib.nonReg, p1Withdrawals.nonReg,
+        p1WorkingContrib.nonReg, p1Withdrawals.nonReg + p1NonRegToTFSA,
         p1ReturnNonReg, person1.nonRegAllocation || {}
       );
       const p2BaseNonReg = hasSpouse
         ? projectNonRegistered(
             state.p2.nonRegBalance, state.p2.nonRegACB,
-            p2WorkingContrib.nonReg, p2Withdrawals.nonReg,
+            p2WorkingContrib.nonReg, p2Withdrawals.nonReg + p2NonRegToTFSA,
             p2ReturnNonReg, person2.nonRegAllocation || {}
           )
         : { newBalance: 0, newACB: 0, growth: 0, withdrawal: 0, taxableIncome: {} };
@@ -376,16 +401,20 @@ export function runProjection(planData) {
       const baseTaxes = computeTaxes(p1Withdrawals, p2Withdrawals, p1BaseNonReg, p2BaseNonReg);
 
       // 2) RRSP Meltdown Strategy (exact marginal tax computation -> zero cash-flow leakage!)
-      // Only runs once household is fully retired (bothRetired) to avoid draining RRSP
-      // during high-salary working years and to avoid CRA 3-year Spousal RRSP attribution risk.
+      // Only runs once household is fully retired (bothRetired).
+      const p1MeltTFSARoom = Math.max(0, p1AvailableTFSARoom - p1WorkingContrib.tfsa - p1NonRegToTFSA);
+      const p2MeltTFSARoom = hasSpouse ? Math.max(0, p2AvailableTFSARoom - p2WorkingContrib.tfsa - p2NonRegToTFSA) : 0;
+
       if (meltdownTarget !== null && bothRetired) {
         const calcPersonMeltdown = (isRetired, receivingOAS, rrspAvail, baseTaxObj, availTFSARoom) => {
           if (!isRetired || receivingOAS || rrspAvail <= 0) return 0;
           if (meltdownTarget === 'TFSA_ONLY') {
-            if (availTFSARoom <= 0) return 0;
-            // Gross up TFSA room by current combined marginal rate
+            // Cap single-year RRSP-to-TFSA meltdown at this year's annual limit so accumulated
+            // prior-year room never triggers a 43% marginal tax spike in one year.
+            const targetFill = Math.min(availTFSARoom, tfsaAnnualNewLimit);
+            if (targetFill <= 0) return 0;
             const mRate = Math.min(0.55, Math.max(0.15, baseTaxObj.marginalRate?.combined || 0.20));
-            const neededGross = availTFSARoom / (1 - mRate);
+            const neededGross = targetFill / (1 - mRate);
             return Math.min(rrspAvail, neededGross);
           }
           const roomToTarget = Math.max(0, meltdownTarget - baseTaxObj.taxableIncome);
@@ -395,13 +424,13 @@ export function runProjection(planData) {
         p1MeltdownGross = calcPersonMeltdown(
           p1Retired, p1ReceivingOAS,
           Math.max(0, state.p1.rrspBalance - p1Withdrawals.rrsp),
-          baseTaxes.p1Tax, p1AvailableTFSARoom
+          baseTaxes.p1Tax, p1MeltTFSARoom
         );
         if (hasSpouse) {
           p2MeltdownGross = calcPersonMeltdown(
             p2Retired, p2ReceivingOAS,
             Math.max(0, state.p2.rrspBalance - p2Withdrawals.rrsp),
-            baseTaxes.p2Tax, p2AvailableTFSARoom
+            baseTaxes.p2Tax, p2MeltTFSARoom
           );
         }
 
@@ -417,10 +446,10 @@ export function runProjection(planData) {
           const p1MeltdownNet = Math.max(0, p1MeltdownGross - p1MeltdownTax);
           const p2MeltdownNet = Math.max(0, p2MeltdownGross - p2MeltdownTax);
 
-          p1MeltdownToTFSA = Math.min(p1MeltdownNet, Math.max(0, p1AvailableTFSARoom));
+          p1MeltdownToTFSA = Math.min(p1MeltdownNet, Math.max(0, p1MeltTFSARoom));
           p1MeltdownToNonReg = Math.max(0, p1MeltdownNet - p1MeltdownToTFSA);
 
-          p2MeltdownToTFSA = Math.min(p2MeltdownNet, Math.max(0, p2AvailableTFSARoom));
+          p2MeltdownToTFSA = Math.min(p2MeltdownNet, Math.max(0, p2MeltTFSARoom));
           p2MeltdownToNonReg = Math.max(0, p2MeltdownNet - p2MeltdownToTFSA);
 
           p1Withdrawals = p1WithMeltdown;
@@ -428,18 +457,18 @@ export function runProjection(planData) {
         }
       }
 
-      // 3) Final Non-Reg projection (including any meltdown spillover into Non-Reg)
+      // 3) Final Non-Reg projection (including Non-Reg->TFSA transfer & any meltdown spillover)
       p1NonRegTmp = projectNonRegistered(
         state.p1.nonRegBalance, state.p1.nonRegACB,
         p1WorkingContrib.nonReg + p1MeltdownToNonReg,
-        p1Withdrawals.nonReg,
+        p1Withdrawals.nonReg + p1NonRegToTFSA,
         p1ReturnNonReg, person1.nonRegAllocation || {}
       );
       p2NonRegTmp = hasSpouse
         ? projectNonRegistered(
             state.p2.nonRegBalance, state.p2.nonRegACB,
             p2WorkingContrib.nonReg + p2MeltdownToNonReg,
-            p2Withdrawals.nonReg,
+            p2Withdrawals.nonReg + p2NonRegToTFSA,
             p2ReturnNonReg, person2.nonRegAllocation || {}
           )
         : { newBalance: 0, newACB: 0, growth: 0, withdrawal: 0, taxableIncome: {} };
@@ -497,6 +526,9 @@ export function runProjection(planData) {
     } else {
       logStep(`Accumulation phase (working): Saved $${Math.round(p1WorkingContrib.rrsp + p2WorkingContrib.rrsp).toLocaleString()} RRSP, $${Math.round(p1WorkingContrib.tfsa + p2WorkingContrib.tfsa).toLocaleString()} TFSA, $${Math.round(p1WorkingContrib.nonReg + p2WorkingContrib.nonReg).toLocaleString()} Non-Reg.`);
     }
+    if (p1NonRegToTFSA > 0 || p2NonRegToTFSA > 0) {
+      logStep(`Auto Non-Reg → TFSA Sheltering: Shifted $${Math.round(p1NonRegToTFSA + p2NonRegToTFSA).toLocaleString()} (P1 $${Math.round(p1NonRegToTFSA).toLocaleString()}${hasSpouse ? ', P2 $' + Math.round(p2NonRegToTFSA).toLocaleString() : ''}) from taxable Non-Registered into tax-free TFSA.`);
+    }
     if (p1MeltdownGross > 0 || p2MeltdownGross > 0) {
       const mGross = p1MeltdownGross + p2MeltdownGross;
       const mTax = p1MeltdownTax + p2MeltdownTax;
@@ -512,7 +544,7 @@ export function runProjection(planData) {
     const p1RRIF = state.p1.rrifBalance > 0
       ? projectRRIF(state.p1.rrifBalance, p1Age, p2Age, person1.useSpouseAgeForRRIF || false, p1Withdrawals.rrif, p1ReturnRRSP)
       : { newBalance: 0, growth: 0, withdrawal: 0, minimumWithdrawal: 0 };
-    const p1TFSA = projectTFSA(state.p1.tfsaBalance, p1WorkingContrib.tfsa + p1MeltdownToTFSA, p1Withdrawals.tfsa, p1ReturnTFSA);
+    const p1TFSA = projectTFSA(state.p1.tfsaBalance, p1WorkingContrib.tfsa + p1NonRegToTFSA + p1MeltdownToTFSA, p1Withdrawals.tfsa, p1ReturnTFSA);
     const p1NonReg = p1NonRegTmp;
 
     state.p1.rrspBalance = p1RRSP.newBalance;
@@ -530,7 +562,7 @@ export function runProjection(planData) {
     }
 
     // Update P1 TFSA Room for end of year
-    const p1TFSAContribUsed = p1WorkingContrib.tfsa + p1MeltdownToTFSA;
+    const p1TFSAContribUsed = p1WorkingContrib.tfsa + p1NonRegToTFSA + p1MeltdownToTFSA;
     state.p1.tfsaRoom = Math.max(0, p1AvailableTFSARoom - p1TFSAContribUsed);
     state.p1.lastYearTFSAWithdrawal = p1Withdrawals.tfsa;
 
@@ -544,7 +576,7 @@ export function runProjection(planData) {
       p2RRIF = state.p2.rrifBalance > 0
         ? projectRRIF(state.p2.rrifBalance, p2Age, p1Age, person2.useSpouseAgeForRRIF || false, p2Withdrawals.rrif, p2ReturnRRSP)
         : { newBalance: 0, growth: 0, withdrawal: 0, minimumWithdrawal: 0 };
-      p2TFSA = projectTFSA(state.p2.tfsaBalance, p2WorkingContrib.tfsa + p2MeltdownToTFSA, p2Withdrawals.tfsa, p2ReturnTFSA);
+      p2TFSA = projectTFSA(state.p2.tfsaBalance, p2WorkingContrib.tfsa + p2NonRegToTFSA + p2MeltdownToTFSA, p2Withdrawals.tfsa, p2ReturnTFSA);
 
       state.p2.rrspBalance = p2RRSP.newBalance;
       state.p2.rrifBalance = p2RRIF.newBalance;
@@ -559,7 +591,7 @@ export function runProjection(planData) {
         state.p2.rrspBalance = 0;
       }
 
-      p2TFSAContribUsed = p2WorkingContrib.tfsa + p2MeltdownToTFSA;
+      p2TFSAContribUsed = p2WorkingContrib.tfsa + p2NonRegToTFSA + p2MeltdownToTFSA;
       state.p2.tfsaRoom = Math.max(0, p2AvailableTFSARoom - p2TFSAContribUsed);
       state.p2.lastYearTFSAWithdrawal = p2Withdrawals.tfsa;
     }
@@ -684,7 +716,10 @@ export function runProjection(planData) {
       person1MarginalRate: p1Tax.marginalRate?.combined || 0,
       person2MarginalRate: p2Tax.marginalRate?.combined || 0,
 
-      // Meltdown details
+      // Meltdown & Non-Reg->TFSA transfer details
+      nonRegToTFSA: Math.round(p1NonRegToTFSA + p2NonRegToTFSA),
+      p1NonRegToTFSA: Math.round(p1NonRegToTFSA),
+      p2NonRegToTFSA: Math.round(p2NonRegToTFSA),
       meltdownGross: Math.round(p1MeltdownGross + p2MeltdownGross),
       meltdownTax: Math.round(p1MeltdownTax + p2MeltdownTax),
       meltdownToTFSA: Math.round(p1MeltdownToTFSA + p2MeltdownToTFSA),

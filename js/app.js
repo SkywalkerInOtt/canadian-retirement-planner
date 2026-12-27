@@ -13,7 +13,7 @@ import {
   saveDraftToLocalStorage,
   loadDraftFromLocalStorage,
   clearDraftFromLocalStorage,
-} from './dataManager.js?v=2.6';
+} from './dataManager.js?v=2.7';
 import {
   PROVINCE_LIST,
   PROVINCIAL_BRACKETS,
@@ -29,12 +29,12 @@ import {
   RRIF_MIN_WITHDRAWAL,
   TAX_YEAR,
   DEFAULTS,
-} from './constants.js?v=2.6';
-import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.6';
-import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.6';
-import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.6';
-import { runProjection } from './retirementEngine.js?v=2.6';
-import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.6';
+} from './constants.js?v=2.7';
+import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.7';
+import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.7';
+import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.7';
+import { runProjection } from './retirementEngine.js?v=2.7';
+import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.7';
 
 // ─── Application State ────────────────────────────────────────────────────────
 let planData = null;
@@ -1319,6 +1319,10 @@ function buildLocalizedAuditNotes(row, real) {
     notes.push(`工作积累阶段：当年供款 RRSP ${formatCurrency(sc(row.person1RRSPContribution + row.person2RRSPContribution))}，TFSA ${formatCurrency(sc(row.person1TFSAContribution + row.person2TFSAContribution))}。`);
   }
 
+  if (row.nonRegToTFSA > 0) {
+    notes.push(`每年自动填满 TFSA：从应税非注册账户转入免税 TFSA 合计 ${formatCurrency(sc(row.nonRegToTFSA))}（成员 1 ${formatCurrency(sc(row.p1NonRegToTFSA))}${row.person2Age ? `，成员 2 ${formatCurrency(sc(row.p2NonRegToTFSA))}` : ''}），已按 CRA 视同处置规则计入资本利得税。`);
+  }
+
   if (row.meltdownGross > 0) {
     const effMeltRate = ((row.meltdownTax / row.meltdownGross) * 100).toFixed(1);
     notes.push(`RRSP 提前平滑提取（Meltdown）：额外提取税前 ${formatCurrency(sc(row.meltdownGross))} → 精确边际税 ${formatCurrency(sc(row.meltdownTax))}（${effMeltRate}%）→ 转入免税 TFSA ${formatCurrency(sc(row.meltdownToTFSA))}，溢出转入非注册账户 ${formatCurrency(sc(row.meltdownToNonReg))}。`);
@@ -1412,6 +1416,7 @@ function openAuditDrawer(year) {
 
     <div class="audit-section">
       <h4>${t('audSec3')}</h4>
+      ${row.nonRegToTFSA > 0 ? `<div class="waterfall-row" style="color:var(--success);"><span>${t('audNonRegToTFSA')}</span><span class="mono">${formatCurrency(sc(row.nonRegToTFSA))}</span></div>` : ''}
       ${hasMelt ? `
         <div class="waterfall-row"><span>${t('audMeltGross')}</span><span class="mono">${formatCurrency(sc(melt.p1Gross + melt.p2Gross))}</span></div>
         <div class="waterfall-row" style="color:var(--danger);"><span>${t('audMeltTax')}</span><span class="mono">−${formatCurrency(sc(melt.p1Tax + melt.p2Tax))} (${(((melt.p1Tax + melt.p2Tax) / (melt.p1Gross + melt.p2Gross)) * 100).toFixed(1)}%)</span></div>
