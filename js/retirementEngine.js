@@ -376,7 +376,9 @@ export function runProjection(planData) {
       const baseTaxes = computeTaxes(p1Withdrawals, p2Withdrawals, p1BaseNonReg, p2BaseNonReg);
 
       // 2) RRSP Meltdown Strategy (exact marginal tax computation -> zero cash-flow leakage!)
-      if (meltdownTarget !== null) {
+      // Only runs once household is fully retired (bothRetired) to avoid draining RRSP
+      // during high-salary working years and to avoid CRA 3-year Spousal RRSP attribution risk.
+      if (meltdownTarget !== null && bothRetired) {
         const calcPersonMeltdown = (isRetired, receivingOAS, rrspAvail, baseTaxObj, availTFSARoom) => {
           if (!isRetired || receivingOAS || rrspAvail <= 0) return 0;
           if (meltdownTarget === 'TFSA_ONLY') {
@@ -623,6 +625,7 @@ export function runProjection(planData) {
       person1Retired: p1Retired,
       person2Retired: p2Retired,
       anyRetired,
+      bothRetired,
 
       // Income
       person1Employment: Math.round(p1Employment),
@@ -754,9 +757,10 @@ export function runProjection(planData) {
   const finalAfterTaxEstate = Math.max(0, finalGrossNetWorth - estimatedEstateTax);
 
   // ── Summary Metrics (Both Nominal & Real Today's Dollars) ───────────────────
-  const retirementYear = yearByYear.find(y => y.anyRetired) || null;
+  const fullRetYears = yearByYear.filter(y => y.bothRetired);
+  const retirementYears = fullRetYears.length > 0 ? fullRetYears : yearByYear.filter(y => y.anyRetired);
+  const retirementYear = retirementYears[0] || null;
   const depletionYear = yearByYear.find(y => y.anyRetired && y.totalInvestments <= 10 && y.surplus < -100);
-  const retirementYears = yearByYear.filter(y => y.anyRetired);
 
   const avgNetSpendableNominal = retirementYears.length > 0
     ? retirementYears.reduce((s, y) => s + y.netSpendable, 0) / retirementYears.length

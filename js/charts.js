@@ -2,7 +2,7 @@
  * Charts Module — Interactive Bilingual Chart.js Visualizations (v2)
  */
 
-import { t } from './i18n.js?v=2.5';
+import { t } from './i18n.js?v=2.6';
 
 let charts = {};
 
@@ -51,7 +51,10 @@ function createMilestonePlugin(milestones, theme) {
         byIndex.get(m.index).push(m.label);
       }
 
-      byIndex.forEach((labels, idx) => {
+      const placedBoxes = []; // { left, right, row }
+      const sortedEntries = Array.from(byIndex.entries()).sort((a, b) => a[0] - b[0]);
+
+      sortedEntries.forEach(([idx, labels]) => {
         const x = scales.x.getPixelForValue(idx);
         if (x < chartArea.left || x > chartArea.right) return;
 
@@ -72,7 +75,14 @@ function createMilestonePlugin(milestones, theme) {
         const boxH = 18;
         let boxX = x - boxW / 2;
         boxX = Math.max(chartArea.left + 2, Math.min(chartArea.right - boxW - 2, boxX));
-        const boxY = chartArea.top + 4;
+
+        // Pick the lowest row (0, 1, 2) without horizontal overlap
+        let row = 0;
+        while (row < 3 && placedBoxes.some(b => b.row === row && !(boxX + boxW + 4 < b.left || boxX > b.right + 4))) {
+          row++;
+        }
+        placedBoxes.push({ left: boxX, right: boxX + boxW, row });
+        const boxY = chartArea.top + 4 + row * (boxH + 4);
 
         ctx.fillStyle = theme.milestoneBg;
         ctx.strokeStyle = theme.milestoneLine;
@@ -416,7 +426,8 @@ export function renderCashFlowChart(yearByYear, options = {}) {
 
   if (charts.cashflow) charts.cashflow.destroy();
 
-  const retYears = yearByYear.filter(d => d.anyRetired);
+  const fullRet = yearByYear.filter(d => d.bothRetired);
+  const retYears = fullRet.length > 0 ? fullRet : yearByYear.filter(d => d.anyRetired);
   const rows = retYears.length > 0 ? retYears : yearByYear;
   const theme = getThemeColors();
   const labels = rows.map(d => `${d.year} (${d.person1Age})`);
