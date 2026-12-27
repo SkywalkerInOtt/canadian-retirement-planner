@@ -770,7 +770,7 @@ export function runProjection(planData) {
   const summary = {
     baseYear,
     province,
-    retirementAge: person1.retirementAge || 65,
+    retirementAge: Math.max(p1CurrentAge, person1.retirementAge || 65),
     projectionEndAge: maxAge,
     netWorthAtRetirement: retirementYear ? retirementYear.totalNetWorth : 0,
     netWorthAtRetirementReal: retirementYear ? Math.round(retirementYear.totalNetWorth / retirementYear.inflationFactor) : 0,

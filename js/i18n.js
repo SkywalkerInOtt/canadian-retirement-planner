@@ -104,6 +104,7 @@ export const TRANSLATIONS = {
     dob: 'Date of Birth',
     agePrefix: 'Age {age}',
     retireAge: 'Target Retirement Age',
+    retireNowTag: '{age} (Now)',
     salary: 'Annual Salary ($)',
     wageGrowth: 'Wage Growth (%)',
 
@@ -433,6 +434,7 @@ export const TRANSLATIONS = {
     dob: '出生日期',
     agePrefix: '{age} 岁',
     retireAge: '目标退休年龄',
+    retireNowTag: '{age}（立即退休）',
     salary: '当前税前年薪 ($)',
     wageGrowth: '薪资年涨幅 (%)',
 

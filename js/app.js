@@ -13,7 +13,7 @@ import {
   saveDraftToLocalStorage,
   loadDraftFromLocalStorage,
   clearDraftFromLocalStorage,
-} from './dataManager.js?v=2.2';
+} from './dataManager.js?v=2.3';
 import {
   PROVINCE_LIST,
   PROVINCIAL_BRACKETS,
@@ -29,12 +29,12 @@ import {
   RRIF_MIN_WITHDRAWAL,
   TAX_YEAR,
   DEFAULTS,
-} from './constants.js?v=2.2';
-import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.2';
-import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.2';
-import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.2';
-import { runProjection } from './retirementEngine.js?v=2.2';
-import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.2';
+} from './constants.js?v=2.3';
+import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.3';
+import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.3';
+import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.3';
+import { runProjection } from './retirementEngine.js?v=2.3';
+import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.3';
 
 // ─── Application State ────────────────────────────────────────────────────────
 let planData = null;
@@ -349,9 +349,14 @@ function bindSidebarEvents() {
   };
 
   bindPersonField('active-name', 'name', v => v, () => updatePersonTabLabels());
-  bindPersonField('active-dob', 'dateOfBirth', v => v, () => updateAgeBadge());
+  bindPersonField('active-dob', 'dateOfBirth', v => v, () => {
+    updateAgeBadge();
+    syncRetirementAgeBounds();
+  });
   bindPersonField('active-retirement-age', 'retirementAge', v => Number(v) || 65, (p) => {
-    setText('active-retirement-age-val', `${p.retirementAge}`);
+    const curAge = getPersonCurrentAge(p);
+    if (curAge && p.retirementAge < curAge) p.retirementAge = curAge;
+    updateRetireAgeDisplays();
     syncWhatIfBar();
   });
   bindPersonField('active-employment-income', 'employmentIncome');
@@ -433,12 +438,12 @@ function bindSidebarEvents() {
 // ─── Quick What-If Bar ────────────────────────────────────────────────────────
 function bindWhatIfEvents() {
   document.getElementById('quick-retire-age')?.addEventListener('input', (e) => {
-    const age = Number(e.target.value);
+    const minAge = getPersonCurrentAge(planData.person1) || 35;
+    const age = Math.max(minAge, Number(e.target.value));
     planData.person1.retirementAge = age;
-    setText('quick-retire-age-val', `${age}`);
+    updateRetireAgeDisplays();
     if (uiState.activePerson === 'p1') {
       setVal('active-retirement-age', age);
-      setText('active-retirement-age-val', `${age}`);
     }
     scheduleRecompute();
   });
@@ -585,8 +590,7 @@ function syncPersonInputsFromPlan() {
 
   setVal('active-name', p.name || '');
   setVal('active-dob', p.dateOfBirth || '');
-  setVal('active-retirement-age', p.retirementAge || 65);
-  setText('active-retirement-age-val', `${p.retirementAge || 65}`);
+  syncRetirementAgeBounds();
   setVal('active-employment-income', p.employmentIncome || 0);
   setVal('active-wage-growth', p.wageGrowthRate ?? 2);
 
@@ -649,10 +653,62 @@ function updatePinButton() {
   }
 }
 
+function getPersonCurrentAge(person) {
+  if (!person || !person.dateOfBirth) return null;
+  const yr = Math.max(TAX_YEAR, new Date().getFullYear());
+  const dob = new Date(person.dateOfBirth + 'T00:00:00');
+  if (isNaN(dob.getTime())) return null;
+  return Math.max(18, yr - dob.getFullYear() - (dob.getMonth() + 1 > 6 ? 1 : 0));
+}
+
+function formatRetireAgeLabel(retAge, curAge) {
+  if (curAge && retAge <= curAge) return t('retireNowTag', { age: curAge });
+  return `${retAge}`;
+}
+
+function updateRetireAgeDisplays() {
+  const p = getActivePersonObj();
+  const curAge = getPersonCurrentAge(p);
+  setText('active-retirement-age-val', formatRetireAgeLabel(p.retirementAge || 65, curAge));
+  const p1Cur = getPersonCurrentAge(planData.person1);
+  setText('quick-retire-age-val', formatRetireAgeLabel(planData.person1.retirementAge || 65, p1Cur));
+}
+
+function syncRetirementAgeBounds() {
+  // Clamp both P1 & P2 retirement ages to >= their current age
+  [planData.person1, planData.person2].forEach(person => {
+    const cur = getPersonCurrentAge(person);
+    if (cur !== null && (person.retirementAge || 65) < cur) {
+      person.retirementAge = cur;
+    }
+  });
+
+  const active = getActivePersonObj();
+  const activeCur = getPersonCurrentAge(active);
+  const activeSlider = document.getElementById('active-retirement-age');
+  if (activeSlider) {
+    const minVal = activeCur !== null ? activeCur : 35;
+    const maxVal = Math.max(75, minVal + 10);
+    activeSlider.min = String(minVal);
+    activeSlider.max = String(maxVal);
+    activeSlider.value = String(Math.max(minVal, active.retirementAge || 65));
+  }
+
+  const p1Cur = getPersonCurrentAge(planData.person1);
+  const quickSlider = document.getElementById('quick-retire-age');
+  if (quickSlider) {
+    const minVal = p1Cur !== null ? p1Cur : 40;
+    const maxVal = Math.max(75, minVal + 10);
+    quickSlider.min = String(minVal);
+    quickSlider.max = String(maxVal);
+    quickSlider.value = String(Math.max(minVal, planData.person1.retirementAge || 65));
+  }
+
+  updateRetireAgeDisplays();
+}
+
 function syncWhatIfBar() {
-  const p1Ret = planData.person1.retirementAge || 65;
-  setVal('quick-retire-age', p1Ret);
-  setText('quick-retire-age-val', `${p1Ret}`);
+  syncRetirementAgeBounds();
 
   const sp = planData.settings.targetRetirementSpending || 60000;
   setVal('quick-spending', Math.min(200000, Math.max(30000, sp)));
