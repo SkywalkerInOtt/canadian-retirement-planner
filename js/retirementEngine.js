@@ -112,6 +112,8 @@ export function runProjection(planData) {
     }
 
     // ── Employment Income ─────────────────────────────────────────────────────
+    const p1CalendarAge = state.p1.dobYear ? (year - state.p1.dobYear) : p1Age;
+    const p2CalendarAge = (hasSpouse && state.p2.dobYear) ? (year - state.p2.dobYear) : p2Age;
     const p1Retired = p1Age >= (person1.retirementAge || 65);
     const p2Retired = hasSpouse && p2Age >= (person2.retirementAge || 65);
     const anyRetired = p1Retired || p2Retired;
@@ -449,7 +451,7 @@ export function runProjection(planData) {
       const totalWorkingSaved = p1WorkingContrib.rrsp + p1WorkingContrib.tfsa + p1WorkingContrib.nonReg
         + p2WorkingContrib.rrsp + p2WorkingContrib.tfsa + p2WorkingContrib.nonReg;
 
-      netSpendable = householdAfterTax - totalMeltdownReinvested - (anyRetired ? 0 : totalWorkingSaved);
+      netSpendable = householdAfterTax - totalMeltdownReinvested - totalWorkingSaved;
       surplus = anyRetired ? (netSpendable - targetSpendingNominal) : 0;
 
       // Convergence check
@@ -510,10 +512,10 @@ export function runProjection(planData) {
     state.p1.nonRegBalance = p1NonReg.newBalance;
     state.p1.nonRegACB = p1NonReg.newACB;
 
-    // CRA Rule: Convert RRSP -> RRIF by Dec 31 of the year turning 71 (first mandatory min is age 72!)
-    if (shouldConvertToRRIF(p1Age) && state.p1.rrspBalance > 0) {
+    // CRA Rule: Convert RRSP -> RRIF by Dec 31 of the calendar year turning 71 (first mandatory min is age 72!)
+    if (shouldConvertToRRIF(p1CalendarAge) && state.p1.rrspBalance > 0) {
       const converted = convertRRSPtoRRIF(state.p1.rrspBalance);
-      logStep(`CRA Age-71 Conversion: Converted P1 remaining RRSP ($${Math.round(converted.rrifBalance).toLocaleString()}) to RRIF at Dec 31. Mandatory withdrawals begin next year (age ${p1Age + 1}).`);
+      logStep(`CRA Age-71 Conversion: Converted P1 remaining RRSP ($${Math.round(converted.rrifBalance).toLocaleString()}) to RRIF at Dec 31. Mandatory withdrawals begin next year (age ${p1CalendarAge + 1}).`);
       state.p1.rrifBalance += converted.rrifBalance;
       state.p1.rrspBalance = 0;
     }
@@ -541,9 +543,9 @@ export function runProjection(planData) {
       state.p2.nonRegBalance = p2NonRegTmp.newBalance;
       state.p2.nonRegACB = p2NonRegTmp.newACB;
 
-      if (shouldConvertToRRIF(p2Age) && state.p2.rrspBalance > 0) {
+      if (shouldConvertToRRIF(p2CalendarAge) && state.p2.rrspBalance > 0) {
         const converted = convertRRSPtoRRIF(state.p2.rrspBalance);
-        logStep(`CRA Age-71 Conversion: Converted P2 remaining RRSP ($${Math.round(converted.rrifBalance).toLocaleString()}) to RRIF at Dec 31. Mandatory withdrawals begin next year (age ${p2Age + 1}).`);
+        logStep(`CRA Age-71 Conversion: Converted P2 remaining RRSP ($${Math.round(converted.rrifBalance).toLocaleString()}) to RRIF at Dec 31. Mandatory withdrawals begin next year (age ${p2CalendarAge + 1}).`);
         state.p2.rrifBalance += converted.rrifBalance;
         state.p2.rrspBalance = 0;
       }
@@ -806,6 +808,7 @@ function initPersonState(person, baseYear) {
   if (!person || !person.dateOfBirth) {
     return {
       currentAge: 0,
+      dobYear: 0,
       rrspBalance: 0,
       rrifBalance: 0,
       tfsaBalance: 0,
@@ -816,8 +819,12 @@ function initPersonState(person, baseYear) {
     };
   }
 
+  // Use mid-year (July 1) age for planning years so late-year birthdays (e.g. Nov/Dec)
+  // are not prematurely retired 11 months before actually turning their target retirement age.
   const dob = new Date(person.dateOfBirth + 'T00:00:00');
-  const age = Math.max(18, baseYear - dob.getFullYear());
+  const dobYear = dob.getFullYear();
+  const dobMonth = dob.getMonth() + 1; // 1..12
+  const age = Math.max(18, baseYear - dobYear - (dobMonth > 6 ? 1 : 0));
 
   const personalRRSP = Math.max(0, Number(person.rrspBalance) || 0);
   const spousalRRSP = Math.max(0, Number(person.spousalRRSPBalance) || 0);
@@ -827,6 +834,7 @@ function initPersonState(person, baseYear) {
 
   return {
     currentAge: age,
+    dobYear,
     rrspBalance: personalRRSP + spousalRRSP,
     rrifBalance: Math.max(0, Number(person.rrifBalance) || 0),
     tfsaBalance: Math.max(0, Number(person.tfsaBalance) || 0),

@@ -2,7 +2,7 @@
  * Charts Module — Interactive Bilingual Chart.js Visualizations (v2)
  */
 
-import { t } from './i18n.js?v=2.1';
+import { t } from './i18n.js?v=2.2';
 
 let charts = {};
 
@@ -95,12 +95,21 @@ function createMilestonePlugin(milestones, theme) {
 function extractMilestones(yearByYear, planData) {
   const milestones = [];
   const p1RetAge = planData?.person1?.retirementAge || 65;
+  const p2RetAge = planData?.person2?.retirementAge || 65;
+  const hasSpouse = Boolean(planData?.settings?.hasSpouse && planData?.person2?.dateOfBirth);
   const p1CppAge = planData?.person1?.cppStartAge || 65;
   const p1OasAge = planData?.person1?.oasStartAge || 65;
 
   const findAgeIdx = (age) => yearByYear.findIndex(y => y.person1Age === age);
   const retIdx = findAgeIdx(p1RetAge);
-  if (retIdx > 0) milestones.push({ index: retIdx, label: t('msRetire', { age: p1RetAge }) });
+  const p2RetIdx = hasSpouse ? yearByYear.findIndex(y => y.person2Age === p2RetAge) : -1;
+
+  if (retIdx > 0) {
+    milestones.push({ index: retIdx, label: (hasSpouse && p2RetIdx !== retIdx) ? t('msP1Retire', { age: p1RetAge }) : t('msRetire', { age: p1RetAge }) });
+  }
+  if (hasSpouse && p2RetIdx > 0 && p2RetIdx !== retIdx) {
+    milestones.push({ index: p2RetIdx, label: t('msP2Retire', { age: p2RetAge }) });
+  }
 
   const cppIdx = findAgeIdx(p1CppAge);
   if (cppIdx >= 0 && (planData?.person1?.cppPercentOfMax ?? 60) > 0) {

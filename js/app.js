@@ -13,7 +13,7 @@ import {
   saveDraftToLocalStorage,
   loadDraftFromLocalStorage,
   clearDraftFromLocalStorage,
-} from './dataManager.js?v=2.1';
+} from './dataManager.js?v=2.2';
 import {
   PROVINCE_LIST,
   PROVINCIAL_BRACKETS,
@@ -29,12 +29,12 @@ import {
   RRIF_MIN_WITHDRAWAL,
   TAX_YEAR,
   DEFAULTS,
-} from './constants.js?v=2.1';
-import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.1';
-import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.1';
-import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.1';
-import { runProjection } from './retirementEngine.js?v=2.1';
-import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.1';
+} from './constants.js?v=2.2';
+import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.2';
+import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.2';
+import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.2';
+import { runProjection } from './retirementEngine.js?v=2.2';
+import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.2';
 
 // ─── Application State ────────────────────────────────────────────────────────
 let planData = null;
@@ -678,7 +678,8 @@ function updateAgeBadge() {
   const p = getActivePersonObj();
   if (!p.dateOfBirth) { setText('active-age-badge', ''); return; }
   const yr = Math.max(TAX_YEAR, new Date().getFullYear());
-  const age = yr - new Date(p.dateOfBirth + 'T00:00:00').getFullYear();
+  const dob = new Date(p.dateOfBirth + 'T00:00:00');
+  const age = yr - dob.getFullYear() - (dob.getMonth() + 1 > 6 ? 1 : 0);
   setText('active-age-badge', isNaN(age) ? '' : t('agePrefix', { age }));
 }
 

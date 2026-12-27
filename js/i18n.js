@@ -210,7 +210,7 @@ export const TRANSLATIONS = {
 
     // What-If Bar
     whatIfTitle: 'What-If Lab',
-    wiRetireAge: 'Retire Age:',
+    wiRetireAge: 'P1 Retire:',
     wiSpending: 'Spending:',
     wiMeltdown: 'Meltdown:',
     wiP1CPP: 'P1 CPP:',
@@ -259,6 +259,8 @@ export const TRANSLATIONS = {
     dsNetSpendable: 'Net Spendable Cash',
     dsTargetLine: 'Target Spending',
     msRetire: 'Retire ({age})',
+    msP1Retire: 'P1 Retire ({age})',
+    msP2Retire: 'P2 Retire ({age})',
     msCPP: 'CPP ({age})',
     msOAS: 'OAS ({age})',
     msRRIF: 'RRIF Min (72)',
@@ -537,7 +539,7 @@ export const TRANSLATIONS = {
 
     // What-If Bar
     whatIfTitle: '情景快调',
-    wiRetireAge: '退休年龄:',
+    wiRetireAge: '成员1退休:',
     wiSpending: '年支出:',
     wiMeltdown: 'Meltdown 策略:',
     wiP1CPP: '成员1 CPP:',
@@ -586,6 +588,8 @@ export const TRANSLATIONS = {
     dsNetSpendable: '税后可支配现金',
     dsTargetLine: '目标支出线',
     msRetire: '退休 ({age}岁)',
+    msP1Retire: '成员1退休 ({age}岁)',
+    msP2Retire: '成员2退休 ({age}岁)',
     msCPP: '领 CPP ({age}岁)',
     msOAS: '领 OAS ({age}岁)',
     msRRIF: 'RRIF 最低提 (72岁)',
