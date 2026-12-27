@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Canadian Retirement Planner — 2026 CRA Tax & Cash-Flow Workbench</title>
-  <meta name="description" content="Accurate, privacy-first Canadian retirement planner using 2026 CRA rules. Model RRSP/RRIF, Spousal RRSP, TFSA, Non-Registered ACB, CPP/OAS, RRSP Meltdown, and After-Tax Estate." />
+  <title>Canadian Retirement Planner · 加拿大退休规划工作台 — 2026 CRA</title>
+  <meta name="description" content="Accurate, privacy-first bilingual Canadian retirement planner using 2026 CRA rules. Model RRSP/RRIF, Spousal RRSP, TFSA, Non-Registered ACB, CPP/OAS, RRSP Meltdown, and After-Tax Estate." />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -19,34 +19,38 @@
 
   <!-- Global Drag & Drop Overlay -->
   <div id="drag-overlay" class="drag-overlay">
-    <div class="drag-overlay-box">📂 Drop your saved retirement plan (.json) anywhere to load</div>
+    <div class="drag-overlay-box" data-i18n="dropOverlay">📂 Drop your saved retirement plan (.json) anywhere to load</div>
   </div>
 
   <!-- ─── Sticky Top Header ─────────────────────────────────────────────── -->
   <header class="app-header">
     <div class="header-brand">
       <div class="brand-mark">🍁</div>
-      <span class="brand-title">Canadian Retirement Planner</span>
-      <span class="brand-badge">2026 CRA</span>
+      <span class="brand-title" data-i18n="appTitle">Canadian Retirement Planner</span>
+      <span class="brand-badge" data-i18n="badgeCRA">2026 CRA</span>
     </div>
 
     <div class="header-controls">
+      <div class="segmented" role="group" aria-label="Language">
+        <button id="toggle-lang-en" type="button" class="active">EN</button>
+        <button id="toggle-lang-zh" type="button">中文</button>
+      </div>
       <div class="segmented" role="group" aria-label="Household Type">
-        <button id="toggle-single" type="button">Single</button>
-        <button id="toggle-couple" type="button" class="active">Couple</button>
+        <button id="toggle-single" type="button" data-i18n="toggleSingle">Single</button>
+        <button id="toggle-couple" type="button" class="active" data-i18n="toggleCouple">Couple</button>
       </div>
       <div class="segmented" role="group" aria-label="Dollar Display Mode">
-        <button id="toggle-real" type="button" class="active" title="Show all future numbers adjusted to 2026 purchasing power">Today's $</button>
-        <button id="toggle-nominal" type="button" title="Show future inflation-adjusted nominal dollar amounts">Future $</button>
+        <button id="toggle-real" type="button" class="active" data-i18n="toggleReal" data-i18n-title="toggleRealTitle">Today's $</button>
+        <button id="toggle-nominal" type="button" data-i18n="toggleNominal" data-i18n-title="toggleNominalTitle">Future $</button>
       </div>
     </div>
 
     <div class="header-actions">
-      <button id="btn-pin-baseline" class="btn btn-pin" type="button" title="Pin current projection to compare A/B changes">📌 Compare</button>
-      <button id="btn-demo" class="btn" type="button" title="Load a realistic Canadian couple sample">Demo</button>
-      <button id="btn-load" class="btn" type="button" title="Import saved JSON plan">Import</button>
-      <button id="btn-save" class="btn btn-primary" type="button" title="Export plan as JSON">Export</button>
-      <button id="btn-new" class="btn btn-ghost" type="button" title="Reset to blank defaults">Reset</button>
+      <button id="btn-pin-baseline" class="btn btn-pin" type="button" data-i18n="btnCompare">📌 Compare</button>
+      <button id="btn-demo" class="btn" type="button" data-i18n="btnDemo">Demo</button>
+      <button id="btn-load" class="btn" type="button" data-i18n="btnImport">Import</button>
+      <button id="btn-save" class="btn btn-primary" type="button" data-i18n="btnExport">Export</button>
+      <button id="btn-new" class="btn btn-ghost" type="button" data-i18n="btnReset">Reset</button>
       <button id="btn-theme" class="btn btn-icon" type="button" title="Toggle Light / Dark theme">🌙</button>
     </div>
   </header>
@@ -57,37 +61,37 @@
     <!-- ═══ LEFT SIDEBAR: Live Collapsible Inputs ═══ -->
     <aside class="sidebar">
       <div class="sidebar-top-meta">
-        <span class="privacy-pill">🔒 100% Local · Auto-Saved</span>
+        <span class="privacy-pill" data-i18n="privacyPill">🔒 100% Local · Auto-Saved</span>
         <span id="sidebar-summary-assets" class="field-help mono" style="font-weight: 600;"></span>
       </div>
 
       <!-- Person Selector (Hidden when Single) -->
       <div id="sidebar-person-tabs" class="person-tabs">
-        <button type="button" class="person-tab-btn active" data-person-tab="p1">Person 1 <span id="tab-p1-name"></span></button>
-        <button type="button" class="person-tab-btn" data-person-tab="p2">Person 2 <span id="tab-p2-name"></span></button>
+        <button type="button" class="person-tab-btn active" data-person-tab="p1"><span data-i18n="person1">Person 1</span> <span id="tab-p1-name"></span></button>
+        <button type="button" class="person-tab-btn" data-person-tab="p2"><span data-i18n="person2">Person 2</span> <span id="tab-p2-name"></span></button>
       </div>
 
       <!-- Section 1: Household & Retirement Goal -->
       <section class="acc-section open" data-acc="goal">
         <button type="button" class="acc-header">
-          <span>1. Household &amp; Goal</span>
+          <span data-i18n="sec1Title">1. Household &amp; Goal</span>
           <span class="acc-chevron">▼</span>
         </button>
         <div class="acc-body">
           <div class="field-row">
             <div class="field">
-              <label for="settings-province">Province</label>
+              <label for="settings-province" data-i18n="province">Province</label>
               <select id="settings-province" class="province-select"></select>
             </div>
             <div class="field">
-              <label for="settings-end-age">Plan Until Age</label>
+              <label for="settings-end-age" data-i18n="planUntilAge">Plan Until Age</label>
               <input type="number" id="settings-end-age" value="95" min="70" max="105" step="1" />
             </div>
           </div>
 
           <div class="field">
             <label for="settings-target-spending">
-              <span>Target After-Tax Spending (Today's $/yr)</span>
+              <span data-i18n="targetSpendingLabel">Target After-Tax Spending (Today's $/yr)</span>
               <span id="spending-monthly-hint" class="label-hint mono">$5,000/mo</span>
             </label>
             <input type="number" id="settings-target-spending" value="60000" min="0" step="2000" />
@@ -95,8 +99,8 @@
 
           <div class="field">
             <label for="settings-inflation">
-              <span>Expected Inflation Rate (%)</span>
-              <span class="field-help">Indexes brackets, CPP/OAS &amp; spending</span>
+              <span data-i18n="inflationLabel">Expected Inflation Rate (%)</span>
+              <span class="field-help" data-i18n="inflationHelp">Indexes brackets, CPP/OAS &amp; spending</span>
             </label>
             <input type="number" id="settings-inflation" value="2" min="0" max="8" step="0.25" />
           </div>
@@ -105,12 +109,12 @@
           <div class="field-subhead" id="demo-person-heading">Person 1 Profile</div>
           <div class="field-row">
             <div class="field">
-              <label for="active-name">Name</label>
-              <input type="text" id="active-name" placeholder="Optional" />
+              <label for="active-name" data-i18n="name">Name</label>
+              <input type="text" id="active-name" data-i18n-placeholder="namePlaceholder" placeholder="Optional" />
             </div>
             <div class="field">
               <label for="active-dob">
-                <span>Date of Birth</span>
+                <span data-i18n="dob">Date of Birth</span>
                 <span id="active-age-badge" class="label-hint"></span>
               </label>
               <input type="date" id="active-dob" />
@@ -119,7 +123,7 @@
 
           <div class="field">
             <label for="active-retirement-age">
-              <span>Target Retirement Age</span>
+              <span data-i18n="retireAge">Target Retirement Age</span>
               <span id="active-retirement-age-val" class="label-hint mono">65</span>
             </label>
             <div class="slider-wrap">
@@ -129,11 +133,11 @@
 
           <div class="field-row">
             <div class="field">
-              <label for="active-employment-income">Annual Salary ($)</label>
+              <label for="active-employment-income" data-i18n="salary">Annual Salary ($)</label>
               <input type="number" id="active-employment-income" value="0" min="0" step="5000" />
             </div>
             <div class="field">
-              <label for="active-wage-growth">Wage Growth (%)</label>
+              <label for="active-wage-growth" data-i18n="wageGrowth">Wage Growth (%)</label>
               <input type="number" id="active-wage-growth" value="2" min="0" max="10" step="0.5" />
             </div>
           </div>
@@ -143,107 +147,107 @@
       <!-- Section 2: Accounts & Savings -->
       <section class="acc-section open" data-acc="accounts">
         <button type="button" class="acc-header">
-          <span>2. Accounts &amp; Savings (<span class="active-person-label">P1</span>)</span>
+          <span><span data-i18n="sec2Title">2. Accounts &amp; Savings</span> (<span class="active-person-label">P1</span>)</span>
           <span class="acc-chevron">▼</span>
         </button>
         <div class="acc-body">
-          <div class="field-subhead">RRSP &amp; Spousal RRSP</div>
+          <div class="field-subhead" data-i18n="subRRSP">RRSP &amp; Spousal RRSP</div>
           <div class="field-row">
             <div class="field">
-              <label for="active-rrsp-balance">Personal RRSP ($)</label>
+              <label for="active-rrsp-balance" data-i18n="personalRRSP">Personal RRSP ($)</label>
               <input type="number" id="active-rrsp-balance" value="0" min="0" step="5000" />
             </div>
             <div class="field">
-              <label for="active-spousal-rrsp-balance" title="Spousal RRSP held in this person's name (annuitant)">Spousal RRSP ($)</label>
+              <label for="active-spousal-rrsp-balance" data-i18n="spousalRRSP" data-i18n-title="spousalRRSPTitle">Spousal RRSP ($)</label>
               <input type="number" id="active-spousal-rrsp-balance" value="0" min="0" step="5000" />
             </div>
           </div>
           <div class="field-row">
             <div class="field">
-              <label for="active-rrsp-contribution">Annual Contrib. ($)</label>
+              <label for="active-rrsp-contribution" data-i18n="annualContrib">Annual Contrib. ($)</label>
               <input type="number" id="active-rrsp-contribution" value="0" min="0" step="1000" />
             </div>
             <div class="field">
-              <label for="active-rrsp-return">Return (% / yr)</label>
+              <label for="active-rrsp-return" data-i18n="returnRate">Return (% / yr)</label>
               <input type="number" id="active-rrsp-return" value="6" min="0" max="15" step="0.5" />
             </div>
           </div>
           <label class="check-row" id="rrif-spouse-age-wrap">
             <input type="checkbox" id="active-use-spouse-age-rrif" />
-            <span>Use younger spouse's age for RRIF minimum</span>
+            <span data-i18n="useSpouseAgeRRIF">Use younger spouse's age for RRIF minimum</span>
           </label>
 
-          <div class="field-subhead">TFSA (Tax-Free)</div>
+          <div class="field-subhead" data-i18n="subTFSA">TFSA (Tax-Free)</div>
           <div class="field-row">
             <div class="field">
-              <label for="active-tfsa-balance">TFSA Balance ($)</label>
+              <label for="active-tfsa-balance" data-i18n="tfsaBalance">TFSA Balance ($)</label>
               <input type="number" id="active-tfsa-balance" value="0" min="0" step="5000" />
             </div>
             <div class="field">
-              <label for="active-tfsa-contribution">Annual Contrib. ($)</label>
+              <label for="active-tfsa-contribution" data-i18n="annualContrib">Annual Contrib. ($)</label>
               <input type="number" id="active-tfsa-contribution" value="0" min="0" step="500" />
             </div>
           </div>
           <div class="field-row">
             <div class="field">
-              <label for="active-tfsa-room" title="Total unused TFSA room as of today, including this year's $7,000 limit">Unused Room ($)</label>
+              <label for="active-tfsa-room" data-i18n="tfsaRoom" data-i18n-title="tfsaRoomTitle">Unused Room ($)</label>
               <input type="number" id="active-tfsa-room" value="7000" min="0" step="500" />
             </div>
             <div class="field">
-              <label for="active-tfsa-return">Return (% / yr)</label>
+              <label for="active-tfsa-return" data-i18n="returnRate">Return (% / yr)</label>
               <input type="number" id="active-tfsa-return" value="6" min="0" max="15" step="0.5" />
             </div>
           </div>
 
-          <div class="field-subhead">Non-Registered (Taxable)</div>
+          <div class="field-subhead" data-i18n="subNonReg">Non-Registered (Taxable)</div>
           <div id="acb-zero-warning" class="inline-alert hidden">
-            <span>ACB is $0 (100% taxable capital gain assumed).</span>
-            <button type="button" id="btn-fix-acb" class="btn btn-sm">Set 80%</button>
+            <span data-i18n="acbWarning">ACB is $0 (100% taxable capital gain assumed).</span>
+            <button type="button" id="btn-fix-acb" class="btn btn-sm" data-i18n="btnFixACB">Set 80%</button>
           </div>
           <div class="field-row">
             <div class="field">
-              <label for="active-nonreg-balance">Market Value ($)</label>
+              <label for="active-nonreg-balance" data-i18n="marketValue">Market Value ($)</label>
               <input type="number" id="active-nonreg-balance" value="0" min="0" step="5000" />
             </div>
             <div class="field">
-              <label for="active-nonreg-acb" title="Adjusted Cost Base — total cost paid for investments">Cost Base / ACB ($)</label>
+              <label for="active-nonreg-acb" data-i18n="costBaseACB" data-i18n-title="costBaseTitle">Cost Base / ACB ($)</label>
               <input type="number" id="active-nonreg-acb" value="0" min="0" step="5000" />
             </div>
           </div>
           <div class="field-row">
             <div class="field">
-              <label for="active-nonreg-contribution">Annual Contrib. ($)</label>
+              <label for="active-nonreg-contribution" data-i18n="annualContrib">Annual Contrib. ($)</label>
               <input type="number" id="active-nonreg-contribution" value="0" min="0" step="1000" />
             </div>
             <div class="field">
-              <label for="active-nonreg-return">Return (% / yr)</label>
+              <label for="active-nonreg-return" data-i18n="returnRate">Return (% / yr)</label>
               <input type="number" id="active-nonreg-return" value="5" min="0" max="15" step="0.5" />
             </div>
           </div>
 
           <details class="adv-details">
-            <summary>Advanced: Non-Reg Return Mix (%)</summary>
+            <summary data-i18n="advNonRegSummary">Advanced: Non-Reg Return Mix (%)</summary>
             <div class="field-row">
               <div class="field">
-                <label for="active-nonreg-interest-pct">Interest (%)</label>
+                <label for="active-nonreg-interest-pct" data-i18n="interestPct">Interest (%)</label>
                 <input type="number" id="active-nonreg-interest-pct" value="20" min="0" max="100" step="5" />
               </div>
               <div class="field">
-                <label for="active-nonreg-eligible-div-pct">Eligible Div. (%)</label>
+                <label for="active-nonreg-eligible-div-pct" data-i18n="eligDivPct">Eligible Div. (%)</label>
                 <input type="number" id="active-nonreg-eligible-div-pct" value="30" min="0" max="100" step="5" />
               </div>
             </div>
             <div class="field-row">
               <div class="field">
-                <label for="active-nonreg-noneligible-div-pct">Non-Elig. Div. (%)</label>
+                <label for="active-nonreg-noneligible-div-pct" data-i18n="nonEligDivPct">Non-Elig. Div. (%)</label>
                 <input type="number" id="active-nonreg-noneligible-div-pct" value="0" min="0" max="100" step="5" />
               </div>
               <div class="field">
-                <label for="active-nonreg-capgains-pct">Deferred Cap Gains (%)</label>
+                <label for="active-nonreg-capgains-pct" data-i18n="capGainsPct">Deferred Cap Gains (%)</label>
                 <input type="number" id="active-nonreg-capgains-pct" value="50" min="0" max="100" step="5" />
               </div>
             </div>
-            <p class="field-help">Interest &amp; dividends are taxed yearly (stepping up ACB on DRIP); capital gains are deferred until units are sold.</p>
+            <p class="field-help" data-i18n="advNonRegHelp">Interest &amp; dividends are taxed yearly (stepping up ACB on DRIP); capital gains are deferred until units are sold.</p>
           </details>
         </div>
       </section>
@@ -251,38 +255,38 @@
       <!-- Section 3: Government Benefits (CPP / OAS) -->
       <section class="acc-section" data-acc="gov">
         <button type="button" class="acc-header">
-          <span>3. CPP &amp; OAS Benefits (<span class="active-person-label">P1</span>)</span>
+          <span><span data-i18n="sec3Title">3. CPP &amp; OAS Benefits</span> (<span class="active-person-label">P1</span>)</span>
           <span class="acc-chevron">▼</span>
         </button>
         <div class="acc-body">
-          <div class="field-subhead">Canada Pension Plan (CPP)</div>
+          <div class="field-subhead" data-i18n="subCPP">Canada Pension Plan (CPP)</div>
           <div class="field">
             <label for="active-cpp-start-age">
-              <span>Start Age (60–70)</span>
+              <span data-i18n="cppStartAge">Start Age (60–70)</span>
               <span id="active-cpp-start-val" class="label-hint mono">65</span>
             </label>
             <input type="range" id="active-cpp-start-age" min="60" max="70" value="65" />
           </div>
           <div class="field">
             <label for="active-cpp-percent-max">
-              <span>% of Max CPP (2026 max $1,508/mo)</span>
+              <span data-i18n="cppPctMax">% of Max CPP (2026 max $1,508/mo)</span>
               <span id="active-cpp-pct-val" class="label-hint mono">60%</span>
             </label>
             <input type="range" id="active-cpp-percent-max" min="0" max="100" value="60" step="5" />
           </div>
           <div class="benefit-preview" id="cpp-live-preview"></div>
 
-          <div class="field-subhead">Old Age Security (OAS)</div>
+          <div class="field-subhead" data-i18n="subOAS">Old Age Security (OAS)</div>
           <div class="field">
             <label for="active-oas-start-age">
-              <span>Start Age (65–70)</span>
+              <span data-i18n="oasStartAge">Start Age (65–70)</span>
               <span id="active-oas-start-val" class="label-hint mono">65</span>
             </label>
             <input type="range" id="active-oas-start-age" min="65" max="70" value="65" />
           </div>
           <div class="field">
             <label for="active-oas-years-canada">
-              <span>Years in Canada (after 18)</span>
+              <span data-i18n="oasYears">Years in Canada (after 18)</span>
               <span id="active-oas-years-val" class="label-hint mono">40 yrs</span>
             </label>
             <input type="range" id="active-oas-years-canada" min="0" max="40" value="40" />
@@ -294,58 +298,58 @@
       <!-- Section 4: Tax Strategies, Pensions & Rental -->
       <section class="acc-section" data-acc="strategies">
         <button type="button" class="acc-header">
-          <span>4. Tax Strategies &amp; Extra Income</span>
+          <span data-i18n="sec4Title">4. Tax Strategies &amp; Extra Income</span>
           <span class="acc-chevron">▼</span>
         </button>
         <div class="acc-body">
-          <div class="field-subhead">RRSP Meltdown (Pre-OAS Gap Years)</div>
+          <div class="field-subhead" data-i18n="subMeltdown">RRSP Meltdown (Pre-OAS Gap Years)</div>
           <div class="field">
-            <label for="settings-meltdown-mode">Auto-Meltdown Strategy</label>
+            <label for="settings-meltdown-mode" data-i18n="meltdownStrategy">Auto-Meltdown Strategy</label>
             <select id="settings-meltdown-mode">
-              <option value="off">Off (Withdraw only what's needed)</option>
-              <option value="lowest_bracket">Fill Lowest Combined Bracket (Auto)</option>
-              <option value="oas_threshold">Fill Up to OAS Clawback Line ($95.3k)</option>
-              <option value="tfsa_only">Melt Just Enough to Fill TFSA Room</option>
-              <option value="custom">Custom Target Income (Today's $)</option>
+              <option value="off" data-i18n="meltOff">Off (Withdraw only what's needed)</option>
+              <option value="lowest_bracket" data-i18n="meltLowest">Fill Lowest Combined Bracket (Auto)</option>
+              <option value="oas_threshold" data-i18n="meltOAS">Fill Up to OAS Clawback Line ($95.3k)</option>
+              <option value="tfsa_only" data-i18n="meltTFSA">Melt Just Enough to Fill TFSA Room</option>
+              <option value="custom" data-i18n="meltCustom">Custom Target Income (Today's $)</option>
             </select>
             <span id="meltdown-mode-hint" class="field-help"></span>
           </div>
 
           <div id="custom-meltdown-wrap" class="field hidden">
             <label for="settings-meltdown-target">
-              <span>Custom Target (Today's $/yr)</span>
+              <span data-i18n="customTargetLabel">Custom Target (Today's $/yr)</span>
               <span id="meltdown-target-val" class="label-hint mono">$58,523</span>
             </label>
             <input type="range" id="settings-meltdown-target" min="20000" max="180000" value="58523" step="1000" />
           </div>
 
-          <div class="field-subhead">Pension Splitting (Form T1032)</div>
+          <div class="field-subhead" data-i18n="subSplitting">Pension Splitting (Form T1032)</div>
           <label class="check-row">
             <input type="checkbox" id="settings-pension-splitting" checked />
-            <span>Auto-optimize eligible pension/RRIF split</span>
+            <span data-i18n="enableSplitting">Auto-optimize eligible pension/RRIF split</span>
           </label>
           <div class="field">
             <label for="settings-split-percent">
-              <span>Max Split Allowed</span>
+              <span data-i18n="maxSplitAllowed">Max Split Allowed</span>
               <span id="split-pct-val" class="label-hint mono">50%</span>
             </label>
             <input type="range" id="settings-split-percent" min="0" max="50" value="50" step="5" />
           </div>
 
-          <div class="field-subhead">Other Income / DB Pensions</div>
+          <div class="field-subhead" data-i18n="subOtherIncome">Other Income / DB Pensions</div>
           <div id="other-income-container"></div>
-          <button type="button" id="btn-add-other-income" class="btn btn-sm" style="width:100%;">+ Add Pension / Other Income</button>
+          <button type="button" id="btn-add-other-income" class="btn btn-sm" style="width:100%;" data-i18n="btnAddOther">+ Add Pension / Other Income</button>
 
-          <div class="field-subhead">Rental Properties</div>
+          <div class="field-subhead" data-i18n="subRental">Rental Properties</div>
           <div id="rental-properties-container"></div>
-          <button type="button" id="btn-add-rental" class="btn btn-sm" style="width:100%; margin-bottom:10px;">+ Add Rental Property</button>
+          <button type="button" id="btn-add-rental" class="btn btn-sm" style="width:100%; margin-bottom:10px;" data-i18n="btnAddRental">+ Add Rental Property</button>
           <div id="rental-rates-wrap" class="field-row hidden">
             <div class="field">
-              <label for="settings-rent-increase">Rent Growth (%)</label>
+              <label for="settings-rent-increase" data-i18n="rentGrowth">Rent Growth (%)</label>
               <input type="number" id="settings-rent-increase" value="2" min="0" max="10" step="0.5" />
             </div>
             <div class="field">
-              <label for="settings-property-appreciation">Appreciation (%)</label>
+              <label for="settings-property-appreciation" data-i18n="appreciation">Appreciation (%)</label>
               <input type="number" id="settings-property-appreciation" value="3" min="0" max="10" step="0.5" />
             </div>
           </div>
@@ -360,7 +364,7 @@
       <div class="kpi-grid">
         <div class="kpi-card">
           <div class="kpi-label">
-            <span>Sustainability</span>
+            <span data-i18n="kpiSustainability">Sustainability</span>
             <span id="kpi-health-pill" class="pill pill-good">On Track</span>
           </div>
           <div id="kpi-lasts" class="kpi-value good">Age 95+</div>
@@ -370,7 +374,7 @@
 
         <div class="kpi-card">
           <div class="kpi-label">
-            <span>Retirement Cash Flow</span>
+            <span data-i18n="kpiCashFlow">Retirement Cash Flow</span>
             <span class="pill pill-info" id="kpi-dollar-tag">2026 $</span>
           </div>
           <div id="kpi-monthly-spend" class="kpi-value">$0/mo</div>
@@ -380,7 +384,7 @@
 
         <div class="kpi-card">
           <div class="kpi-label">
-            <span>Lifetime Taxes Paid</span>
+            <span data-i18n="kpiLifetimeTax">Lifetime Taxes Paid</span>
             <span id="kpi-avg-rate-pill" class="pill pill-muted">0% avg</span>
           </div>
           <div id="kpi-total-tax" class="kpi-value">$0</div>
@@ -390,7 +394,7 @@
 
         <div class="kpi-card">
           <div class="kpi-label">
-            <span>After-Tax Estate</span>
+            <span data-i18n="kpiEstate">After-Tax Estate</span>
             <span id="kpi-estate-age-pill" class="pill pill-muted">Age 95</span>
           </div>
           <div id="kpi-aftertax-estate" class="kpi-value">$0</div>
@@ -401,29 +405,29 @@
 
       <!-- Quick What-If Leverage Bar (2-way synced with sidebar) -->
       <div class="whatif-bar">
-        <span style="font-size:0.74rem; font-weight:700; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.04em;">What-If Lab</span>
+        <span style="font-size:0.74rem; font-weight:700; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.04em;" data-i18n="whatIfTitle">What-If Lab</span>
         <div class="whatif-item">
-          <span>Retire Age:</span>
+          <span data-i18n="wiRetireAge">Retire Age:</span>
           <input type="range" id="quick-retire-age" min="40" max="75" value="65" />
           <strong id="quick-retire-age-val" class="mono">65</strong>
         </div>
         <div class="whatif-item">
-          <span>Spending:</span>
+          <span data-i18n="wiSpending">Spending:</span>
           <input type="range" id="quick-spending" min="30000" max="200000" step="5000" value="60000" />
           <strong id="quick-spending-val" class="mono">$60k</strong>
         </div>
         <div class="whatif-item">
-          <span>Meltdown:</span>
+          <span data-i18n="wiMeltdown">Meltdown:</span>
           <select id="quick-meltdown">
-            <option value="off">Off</option>
-            <option value="lowest_bracket">Lowest Bracket</option>
-            <option value="oas_threshold">OAS Line ($95k)</option>
-            <option value="tfsa_only">TFSA Only</option>
-            <option value="custom">Custom</option>
+            <option value="off" data-i18n="wiMeltOff">Off</option>
+            <option value="lowest_bracket" data-i18n="wiMeltLowest">Lowest Bracket</option>
+            <option value="oas_threshold" data-i18n="wiMeltOAS">OAS Line ($95k)</option>
+            <option value="tfsa_only" data-i18n="wiMeltTFSA">TFSA Only</option>
+            <option value="custom" data-i18n="wiMeltCustom">Custom</option>
           </select>
         </div>
         <div class="whatif-item">
-          <span>P1 CPP:</span>
+          <span data-i18n="wiP1CPP">P1 CPP:</span>
           <input type="range" id="quick-cpp-age" min="60" max="70" value="65" />
           <strong id="quick-cpp-age-val" class="mono">65</strong>
         </div>
@@ -432,11 +436,11 @@
       <!-- Main Stage View Tabs -->
       <div class="stage-nav">
         <div class="stage-tabs">
-          <button type="button" class="stage-tab-btn active" data-stage="overview">Visual Overview</button>
-          <button type="button" class="stage-tab-btn" data-stage="table">Year-by-Year Schedule</button>
-          <button type="button" class="stage-tab-btn" data-stage="methodology">2026 CRA Rules &amp; Basis</button>
+          <button type="button" class="stage-tab-btn active" data-stage="overview" data-i18n="tabOverview">Visual Overview</button>
+          <button type="button" class="stage-tab-btn" data-stage="table" data-i18n="tabTable">Year-by-Year Schedule</button>
+          <button type="button" class="stage-tab-btn" data-stage="methodology" data-i18n="tabMethodology">2026 CRA Rules &amp; Basis</button>
         </div>
-        <span class="field-help">💡 Click any chart point or table row to open the <strong>Year Audit Drawer</strong></span>
+        <span class="field-help" data-i18n-html="clickAuditHint">💡 Click any chart point or table row to open the <strong>Year Audit Drawer</strong></span>
       </div>
 
       <!-- ── STAGE PANEL 1: Visual Overview ── -->
@@ -448,9 +452,9 @@
               <div class="card-subtitle" id="primary-chart-subtitle">Stacked portfolio balances with retirement &amp; benefit milestones</div>
             </div>
             <div class="segmented" role="group">
-              <button type="button" class="chart-mode-btn active" data-chart-mode="networth">Net Worth</button>
-              <button type="button" class="chart-mode-btn" data-chart-mode="income">Income Sources</button>
-              <button type="button" class="chart-mode-btn" data-chart-mode="taxes">Taxes &amp; Rate</button>
+              <button type="button" class="chart-mode-btn active" data-chart-mode="networth" data-i18n="chartBtnNetWorth">Net Worth</button>
+              <button type="button" class="chart-mode-btn" data-chart-mode="income" data-i18n="chartBtnIncome">Income Sources</button>
+              <button type="button" class="chart-mode-btn" data-chart-mode="taxes" data-i18n="chartBtnTaxes">Taxes &amp; Rate</button>
             </div>
           </div>
           <div class="chart-box-lg">
@@ -462,8 +466,8 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <div class="card-title">Net Spendable Cash vs. Target</div>
-                <div class="card-subtitle">Excludes taxes and reinvested RRSP meltdown proceeds</div>
+                <div class="card-title" data-i18n="chartCashflowTitle">Net Spendable Cash vs. Target</div>
+                <div class="card-subtitle" data-i18n="chartCashflowSub">Excludes taxes and reinvested RRSP meltdown proceeds</div>
               </div>
             </div>
             <div class="chart-box-md">
@@ -474,8 +478,8 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <div class="card-title">Key Strategy Insights</div>
-                <div class="card-subtitle">Evidence-based findings from your simulation</div>
+                <div class="card-title" data-i18n="insightsTitle">Key Strategy Insights</div>
+                <div class="card-subtitle" data-i18n="insightsSub">Evidence-based findings from your simulation</div>
               </div>
             </div>
             <ul id="insights-list" class="insight-list"></ul>
@@ -488,13 +492,13 @@
         <div class="card">
           <div class="table-toolbar">
             <div class="segmented" role="group">
-              <button type="button" class="table-view-btn active" data-table-view="overall">Household</button>
-              <button type="button" class="table-view-btn" data-table-view="p1">Person 1</button>
-              <button type="button" class="table-view-btn" data-table-view="p2" id="table-btn-p2">Person 2</button>
+              <button type="button" class="table-view-btn active" data-table-view="overall" data-i18n="tblHousehold">Household</button>
+              <button type="button" class="table-view-btn" data-table-view="p1" data-i18n="person1">Person 1</button>
+              <button type="button" class="table-view-btn" data-table-view="p2" id="table-btn-p2" data-i18n="person2">Person 2</button>
             </div>
             <div style="display:flex; gap:8px; align-items:center;">
-              <span class="field-help">Click any row to inspect T1 tax &amp; cash flow</span>
-              <button type="button" id="btn-export-csv" class="btn btn-sm">⬇ Export CSV</button>
+              <span class="field-help" data-i18n="tblClickHint">Click any row to inspect T1 tax &amp; cash flow</span>
+              <button type="button" id="btn-export-csv" class="btn btn-sm" data-i18n="btnExportCSV">⬇ Export CSV</button>
             </div>
           </div>
           <div class="table-scroll">
@@ -512,8 +516,8 @@
       </div>
 
       <footer class="app-footer">
-        <span>⚠️ Estimates for planning only — not formal tax or financial advice. Verify individual rules with the <a href="https://www.canada.ca/en/revenue-agency.html" target="_blank" rel="noopener">Canada Revenue Agency (CRA)</a>.</span>
-        <span>🔒 100% browser-local execution. Zero data leaves your device.</span>
+        <span data-i18n-html="footerDisclaimer">⚠️ Estimates for planning only — not formal tax or financial advice. Verify individual rules with the <a href="https://www.canada.ca/en/revenue-agency.html" target="_blank" rel="noopener">Canada Revenue Agency (CRA)</a>.</span>
+        <span data-i18n="footerPrivacy">🔒 100% browser-local execution. Zero data leaves your device.</span>
       </footer>
     </main>
   </div>
@@ -527,8 +531,8 @@
         <div id="drawer-subtitle" class="field-help"></div>
       </div>
       <div style="display:flex; gap:6px; align-items:center;">
-        <button type="button" id="drawer-prev" class="btn btn-sm" title="Previous Year">← Prev</button>
-        <button type="button" id="drawer-next" class="btn btn-sm" title="Next Year">Next →</button>
+        <button type="button" id="drawer-prev" class="btn btn-sm" data-i18n="drawerPrev">← Prev</button>
+        <button type="button" id="drawer-next" class="btn btn-sm" data-i18n="drawerNext">Next →</button>
         <button type="button" id="drawer-close" class="btn btn-icon" title="Close">✕</button>
       </div>
     </div>

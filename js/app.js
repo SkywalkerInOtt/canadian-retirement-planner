@@ -1,11 +1,5 @@
 /**
- * Main Application Controller (v2 — Live Split-View Workbench)
- * - Instant real-time reactive projection on every input change
- * - Today's $ (Real) vs Future $ (Nominal) global scaling
- * - Single vs Couple seamless toggling
- * - Pinned Baseline A/B Scenario Comparison
- * - Interactive Slide-Over Year Audit Drawer with T1 tax bracket bar & cash-flow waterfall
- * - Auto-saved to localStorage + JSON Export/Import + CSV Export
+ * Main Application Controller (v2.1 — Bilingual EN/ZH Live Split-View Workbench)
  */
 
 import {
@@ -36,6 +30,7 @@ import {
   TAX_YEAR,
   DEFAULTS,
 } from './constants.js';
+import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js';
 import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js';
 import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js';
 import { runProjection } from './retirementEngine.js';
@@ -47,20 +42,21 @@ let projectionResults = null;
 let pinnedBaseline = null;
 
 const uiState = {
-  activePerson: 'p1',       // 'p1' | 'p2'
-  useReal: true,            // true = Today's $ (Real), false = Future $ (Nominal)
-  stageTab: 'overview',     // 'overview' | 'table' | 'methodology'
-  chartMode: 'networth',    // 'networth' | 'income' | 'taxes'
-  tableView: 'overall',     // 'overall' | 'p1' | 'p2'
-  selectedYear: null,       // Year currently open in Audit Drawer
+  activePerson: 'p1',
+  useReal: true,
+  stageTab: 'overview',
+  chartMode: 'networth',
+  tableView: 'overall',
+  selectedYear: null,
 };
 
 let renderTimer = null;
 
 // ─── Initialization ───────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
+  initLanguage();
   initTheme();
-  initProvinceDropdown();
+  populateProvinceDropdown();
 
   const saved = loadDraftFromLocalStorage();
   planData = saved || getSampleCouplePlan();
@@ -74,9 +70,42 @@ document.addEventListener('DOMContentLoaded', () => {
   bindDrawerEvents();
   bindGlobalDragDrop();
 
+  applyStaticTranslations();
   syncAllInputsFromPlan();
   recomputeAndRender();
 });
+
+// ─── Bilingual i18n Application ───────────────────────────────────────────────
+function applyStaticTranslations() {
+  const lang = getLang();
+  document.getElementById('toggle-lang-en')?.classList.toggle('active', lang === 'en');
+  document.getElementById('toggle-lang-zh')?.classList.toggle('active', lang === 'zh');
+
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    el.textContent = t(el.dataset.i18n);
+  });
+  document.querySelectorAll('[data-i18n-html]').forEach(el => {
+    el.innerHTML = t(el.dataset.i18nHtml);
+  });
+  document.querySelectorAll('[data-i18n-title]').forEach(el => {
+    el.title = t(el.dataset.i18nTitle);
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+    el.placeholder = t(el.dataset.i18nPlaceholder);
+  });
+
+  // Refresh localized province dropdown while preserving selected code
+  const currentProv = planData?.settings?.province || DEFAULTS.province;
+  populateProvinceDropdown();
+  setVal('settings-province', currentProv);
+}
+
+function switchLanguage(lang) {
+  setLang(lang);
+  applyStaticTranslations();
+  syncAllInputsFromPlan();
+  renderAllViews();
+}
 
 // ─── Theme Management ─────────────────────────────────────────────────────────
 function initTheme() {
@@ -91,16 +120,19 @@ function updateThemeButton(theme) {
 }
 
 // ─── Province Dropdown ────────────────────────────────────────────────────────
-function initProvinceDropdown() {
+function populateProvinceDropdown() {
   const select = document.getElementById('settings-province');
   if (!select) return;
   select.innerHTML = PROVINCE_LIST.map(p =>
-    `<option value="${p.code}">${p.name}</option>`
+    `<option value="${p.code}">${getProvinceName(p.code, p.name)}</option>`
   ).join('');
 }
 
 // ─── Header Controls ──────────────────────────────────────────────────────────
 function bindHeaderEvents() {
+  document.getElementById('toggle-lang-en')?.addEventListener('click', () => switchLanguage('en'));
+  document.getElementById('toggle-lang-zh')?.addEventListener('click', () => switchLanguage('zh'));
+
   document.getElementById('toggle-single')?.addEventListener('click', () => {
     planData.settings.hasSpouse = false;
     uiState.activePerson = 'p1';
@@ -133,10 +165,10 @@ function bindHeaderEvents() {
   document.getElementById('btn-pin-baseline')?.addEventListener('click', () => {
     if (pinnedBaseline) {
       pinnedBaseline = null;
-      showToast('Cleared pinned baseline comparison.');
+      showToast(t('toastBaseCleared'));
     } else if (projectionResults) {
       pinnedBaseline = JSON.parse(JSON.stringify(projectionResults));
-      showToast('Baseline pinned! Adjust any slider or strategy to see A/B impact.', 'success');
+      showToast(t('toastBasePinned'), 'success');
     }
     updatePinButton();
     renderAllViews();
@@ -148,7 +180,7 @@ function bindHeaderEvents() {
     uiState.activePerson = 'p1';
     syncAllInputsFromPlan();
     recomputeAndRender();
-    showToast('Loaded sample Canadian couple plan.', 'success');
+    showToast(t('toastDemoLoaded'), 'success');
   });
 
   document.getElementById('btn-new')?.addEventListener('click', () => {
@@ -158,13 +190,13 @@ function bindHeaderEvents() {
     clearDraftFromLocalStorage();
     syncAllInputsFromPlan();
     recomputeAndRender();
-    showToast('Reset to clean default plan.');
+    showToast(t('toastReset'));
   });
 
   document.getElementById('btn-save')?.addEventListener('click', async () => {
     const name = planData.person1?.name?.trim() || 'canadian_retirement';
     await exportToJSON(planData, `${name.replace(/\s+/g, '_')}_plan.json`);
-    showToast('Plan exported as JSON.', 'success');
+    showToast(t('toastExported'), 'success');
   });
 
   document.getElementById('btn-load')?.addEventListener('click', () => {
@@ -191,7 +223,7 @@ function bindHeaderEvents() {
 async function handleFileImport(file) {
   const result = await importFromJSON(file);
   if (result.error) {
-    showToast(`Import error: ${result.error}`, 'error');
+    showToast(`Error: ${result.error}`, 'error');
     return;
   }
   planData = result.data;
@@ -200,9 +232,10 @@ async function handleFileImport(file) {
   syncAllInputsFromPlan();
   recomputeAndRender();
   if (result.migrated) {
-    showToast(`Loaded & upgraded plan (${result.migrations.map(m => `${m.from}→${m.to}`).join(', ')}).`, 'success');
+    const ver = result.migrations.map(m => `${m.from}→${m.to}`).join(', ');
+    showToast(t('toastImportedUpgraded', { ver }), 'success');
   } else {
-    showToast(`Loaded "${file.name}" successfully.`, 'success');
+    showToast(t('toastImported', { name: file.name }), 'success');
   }
 }
 
@@ -252,7 +285,6 @@ function bindAccordionEvents() {
 }
 
 function bindSidebarEvents() {
-  // Global settings
   const bindSetting = (id, handler) => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -302,7 +334,6 @@ function bindSidebarEvents() {
     setText('split-pct-val', `${pct}%`);
   });
 
-  // Active Person inputs
   const bindPersonField = (id, key, transform = v => Number(v) || 0, after = null) => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -345,7 +376,6 @@ function bindSidebarEvents() {
   bindPersonField('active-nonreg-contribution', 'nonRegAnnualContribution');
   bindPersonField('active-nonreg-return', 'nonRegReturnRate');
 
-  // Non-Reg return composition
   const bindAlloc = (id, allocKey) => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -361,17 +391,15 @@ function bindSidebarEvents() {
   bindAlloc('active-nonreg-noneligible-div-pct', 'nonEligibleDivPct');
   bindAlloc('active-nonreg-capgains-pct', 'capitalGainsPct');
 
-  // 1-click ACB fix helper
   document.getElementById('btn-fix-acb')?.addEventListener('click', () => {
     const p = getActivePersonObj();
     p.nonRegACB = Math.round((p.nonRegBalance || 0) * 0.8);
     setVal('active-nonreg-acb', p.nonRegACB);
     updateACBWarning();
     scheduleRecompute();
-    showToast(`Set Cost Base (ACB) to 80% of balance (${formatCurrency(p.nonRegACB)}).`, 'success');
+    showToast(t('toastACBFixed', { amt: formatCurrency(p.nonRegACB) }), 'success');
   });
 
-  // CPP / OAS sliders
   bindPersonField('active-cpp-start-age', 'cppStartAge', v => Number(v) || 65, (p) => {
     setText('active-cpp-start-val', `${p.cppStartAge}`);
     updateBenefitPreviews();
@@ -386,11 +414,10 @@ function bindSidebarEvents() {
     updateBenefitPreviews();
   });
   bindPersonField('active-oas-years-canada', 'oasYearsInCanada', v => Number(v) || 0, (p) => {
-    setText('active-oas-years-val', `${p.oasYearsInCanada} yrs`);
+    setText('active-oas-years-val', `${p.oasYearsInCanada} ${t('yrsUnit')}`);
     updateBenefitPreviews();
   });
 
-  // Dynamic lists: Other Income & Rental
   document.getElementById('btn-add-other-income')?.addEventListener('click', () => {
     planData.otherIncome.push(getEmptyOtherIncome());
     renderOtherIncomeCards();
@@ -403,7 +430,7 @@ function bindSidebarEvents() {
   });
 }
 
-// ─── Quick What-If Bar (2-way synced) ─────────────────────────────────────────
+// ─── Quick What-If Bar ────────────────────────────────────────────────────────
 function bindWhatIfEvents() {
   document.getElementById('quick-retire-age')?.addEventListener('input', (e) => {
     const age = Number(e.target.value);
@@ -447,7 +474,7 @@ function bindWhatIfEvents() {
   });
 }
 
-// ─── Main Stage Events (Tabs, Chart Mode, Table Filter, CSV) ──────────────────
+// ─── Main Stage Events ────────────────────────────────────────────────────────
 function bindStageEvents() {
   document.querySelectorAll('.stage-tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -488,7 +515,6 @@ function bindDrawerEvents() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && uiState.selectedYear !== null) close();
   });
-
   document.getElementById('drawer-prev')?.addEventListener('click', () => stepDrawerYear(-1));
   document.getElementById('drawer-next')?.addEventListener('click', () => stepDrawerYear(1));
 }
@@ -553,8 +579,8 @@ function syncPersonInputsFromPlan() {
   });
 
   const p = getActivePersonObj();
-  const label = uiState.activePerson === 'p2' ? (p.name || 'P2') : (p.name || 'P1');
-  setText('demo-person-heading', `${uiState.activePerson === 'p2' ? 'Person 2 (Spouse)' : 'Person 1'} Profile`);
+  const label = uiState.activePerson === 'p2' ? (p.name || t('person2')) : (p.name || t('person1'));
+  setText('demo-person-heading', uiState.activePerson === 'p2' ? t('person2Profile') : t('person1Profile'));
   document.querySelectorAll('.active-person-label').forEach(el => { el.textContent = label; });
 
   setVal('active-name', p.name || '');
@@ -595,7 +621,7 @@ function syncPersonInputsFromPlan() {
   setVal('active-oas-start-age', p.oasStartAge ?? 65);
   setText('active-oas-start-val', `${p.oasStartAge ?? 65}`);
   setVal('active-oas-years-canada', p.oasYearsInCanada ?? 40);
-  setText('active-oas-years-val', `${p.oasYearsInCanada ?? 40} yrs`);
+  setText('active-oas-years-val', `${p.oasYearsInCanada ?? 40} ${t('yrsUnit')}`);
 
   updateAgeBadge();
   updateACBWarning();
@@ -616,10 +642,10 @@ function updatePinButton() {
   if (!btn) return;
   if (pinnedBaseline) {
     btn.classList.add('pinned');
-    btn.textContent = '📌 Comparing (Clear)';
+    btn.textContent = t('btnComparing');
   } else {
     btn.classList.remove('pinned');
-    btn.textContent = '📌 Compare';
+    btn.textContent = t('btnCompare');
   }
 }
 
@@ -643,6 +669,9 @@ function syncWhatIfBar() {
 function updatePersonTabLabels() {
   setText('tab-p1-name', planData.person1.name ? `(${planData.person1.name})` : '');
   setText('tab-p2-name', planData.person2.name ? `(${planData.person2.name})` : '');
+  const p = getActivePersonObj();
+  const label = uiState.activePerson === 'p2' ? (p.name || t('person2')) : (p.name || t('person1'));
+  document.querySelectorAll('.active-person-label').forEach(el => { el.textContent = label; });
 }
 
 function updateAgeBadge() {
@@ -650,12 +679,12 @@ function updateAgeBadge() {
   if (!p.dateOfBirth) { setText('active-age-badge', ''); return; }
   const yr = Math.max(TAX_YEAR, new Date().getFullYear());
   const age = yr - new Date(p.dateOfBirth + 'T00:00:00').getFullYear();
-  setText('active-age-badge', isNaN(age) ? '' : `Age ${age}`);
+  setText('active-age-badge', isNaN(age) ? '' : t('agePrefix', { age }));
 }
 
 function updateSpendingMonthlyHint() {
   const annual = planData.settings.targetRetirementSpending || 0;
-  setText('spending-monthly-hint', `${formatCurrency(Math.round(annual / 12))}/mo`);
+  setText('spending-monthly-hint', `${formatCurrency(Math.round(annual / 12))}${t('perMonth')}`);
 }
 
 function updateACBWarning() {
@@ -669,23 +698,22 @@ function updateAssetSummary() {
   const p2 = planData.settings.hasSpouse ? planData.person2 : { rrspBalance: 0, spousalRRSPBalance: 0, tfsaBalance: 0, nonRegBalance: 0 };
   const total = (p1.rrspBalance || 0) + (p1.spousalRRSPBalance || 0) + (p1.tfsaBalance || 0) + (p1.nonRegBalance || 0)
     + (p2.rrspBalance || 0) + (p2.spousalRRSPBalance || 0) + (p2.tfsaBalance || 0) + (p2.nonRegBalance || 0);
-  setText('sidebar-summary-assets', `Total Inv: ${formatCompact(total)}`);
+  setText('sidebar-summary-assets', `${t('totalInvPrefix')} ${formatCompact(total)}`);
 }
 
 function updateMeltdownHint() {
   const mode = planData.settings.rrspMeltdown?.enabled ? (planData.settings.rrspMeltdown.mode || 'custom') : 'off';
-  const customWrap = document.getElementById('custom-meltdown-wrap');
-  customWrap?.classList.toggle('hidden', mode !== 'custom');
+  document.getElementById('custom-meltdown-wrap')?.classList.toggle('hidden', mode !== 'custom');
 
   const prov = planData.settings.province || 'ON';
   const presets = getMeltdownPresets(prov);
-  const provName = PROVINCIAL_BRACKETS[prov]?.name || prov;
+  const provName = getProvinceName(prov, PROVINCIAL_BRACKETS[prov]?.name || prov);
   const hints = {
-    off: 'No extra RRSP drawdown before OAS.',
-    lowest_bracket: `Auto-fills up to ${formatCurrency(presets.lowestBracket)}/person (${provName} + Federal lowest bracket cap, indexed to inflation).`,
-    oas_threshold: `Auto-fills up to ${formatCurrency(presets.oasThreshold)}/person (2026 OAS clawback threshold, indexed to inflation).`,
-    tfsa_only: 'Withdraws just enough extra RRSP each gap year so after-tax proceeds fill available TFSA room.',
-    custom: 'Custom gross taxable income cap per person in 2026 dollars (auto-indexed to inflation).',
+    off: t('meltHintOff'),
+    lowest_bracket: t('meltHintLowest', { amt: formatCurrency(presets.lowestBracket), prov: provName }),
+    oas_threshold: t('meltHintOAS', { amt: formatCurrency(presets.oasThreshold) }),
+    tfsa_only: t('meltHintTFSA'),
+    custom: t('meltHintCustom'),
   };
   setText('meltdown-mode-hint', hints[mode] || '');
 }
@@ -702,12 +730,12 @@ function updateBenefitPreviews() {
   if (cppEl) {
     cppEl.innerHTML = `
       <div>
-        <strong>${formatCurrency(Math.round(cppAnnual / 12))}/mo</strong>
-        <div class="meta">${formatCurrency(Math.round(cppAnnual))}/yr in 2026 $</div>
+        <strong>${formatCurrency(Math.round(cppAnnual / 12))}${t('perMonth')}</strong>
+        <div class="meta">${formatCurrency(Math.round(cppAnnual))}${t('perYear')} · ${t('in2026Dollars')}</div>
       </div>
       <div style="text-align:right;">
-        <span class="pill ${cppAdj >= 0 ? 'pill-good' : 'pill-warn'}">${cppAdj >= 0 ? '+' : ''}${cppAdj.toFixed(1)}% vs 65</span>
-        <div class="meta">${breakeven ? `Breakeven: Age ${breakeven}` : 'Standard age 65'}</div>
+        <span class="pill ${cppAdj >= 0 ? 'pill-good' : 'pill-warn'}">${cppAdj >= 0 ? '+' : ''}${cppAdj.toFixed(1)}% ${t('vsAge65')}</span>
+        <div class="meta">${breakeven ? t('breakevenAge', { age: breakeven }) : t('standardAge65')}</div>
       </div>
     `;
   }
@@ -720,12 +748,12 @@ function updateBenefitPreviews() {
   if (oasEl) {
     oasEl.innerHTML = `
       <div>
-        <strong>${formatCurrency(Math.round(oasAnnual / 12))}/mo</strong>
-        <div class="meta">${formatCurrency(Math.round(oasAnnual))}/yr (${Math.min(40, oasYrs)}/40 yrs)</div>
+        <strong>${formatCurrency(Math.round(oasAnnual / 12))}${t('perMonth')}</strong>
+        <div class="meta">${formatCurrency(Math.round(oasAnnual))}${t('perYear')} (${Math.min(40, oasYrs)}/40 ${t('yrsUnit')})</div>
       </div>
       <div style="text-align:right;">
-        <span class="pill pill-info">Age 75+: ${formatCurrency(Math.round(oas75 / 12))}/mo</span>
-        <div class="meta">${oasYrs < 10 ? 'Min 10 yrs required' : '+10% boost at 75'}</div>
+        <span class="pill pill-info">${t('age75Plus', { val: formatCurrency(Math.round(oas75 / 12)) })}</span>
+        <div class="meta">${oasYrs < 10 ? t('min10YrsReq') : t('boostAt75')}</div>
       </div>
     `;
   }
@@ -742,40 +770,40 @@ function renderOtherIncomeCards() {
     div.className = 'mini-card';
     div.innerHTML = `
       <div class="mini-card-head">
-        <span>Income #${idx + 1}</span>
-        <button type="button" class="btn btn-ghost btn-sm btn-del-other" data-idx="${idx}">Remove</button>
+        <span>${t('incomeItemTitle', { n: idx + 1 })}</span>
+        <button type="button" class="btn btn-ghost btn-sm btn-del-other" data-idx="${idx}">${t('remove')}</button>
       </div>
       <div class="field">
-        <label>Label</label>
+        <label>${t('labelField')}</label>
         <input type="text" class="oi-field" data-idx="${idx}" data-key="name" value="${escapeAttr(item.name || '')}" />
       </div>
       <div class="field-row">
         <div class="field">
-          <label>Annual (2026 $)</label>
+          <label>${t('annual2026')}</label>
           <input type="number" class="oi-field" data-idx="${idx}" data-key="annualAmount" value="${item.annualAmount || 0}" step="1000" />
         </div>
         <div class="field">
-          <label>Owner</label>
+          <label>${t('owner')}</label>
           <select class="oi-field" data-idx="${idx}" data-key="person">
-            <option value="person1" ${item.person === 'person1' ? 'selected' : ''}>Person 1</option>
-            <option value="person2" ${item.person === 'person2' ? 'selected' : ''}>Person 2</option>
-            <option value="shared" ${!item.person || item.person === 'shared' ? 'selected' : ''}>Shared (50/50)</option>
+            <option value="person1" ${item.person === 'person1' ? 'selected' : ''}>${t('person1')}</option>
+            <option value="person2" ${item.person === 'person2' ? 'selected' : ''}>${t('person2')}</option>
+            <option value="shared" ${!item.person || item.person === 'shared' ? 'selected' : ''}>${t('shared5050')}</option>
           </select>
         </div>
       </div>
       <div class="field-row">
         <div class="field">
-          <label>Start Year</label>
+          <label>${t('startYear')}</label>
           <input type="number" class="oi-field" data-idx="${idx}" data-key="startYear" value="${item.startYear || TAX_YEAR}" />
         </div>
         <div class="field">
-          <label>End Year</label>
+          <label>${t('endYear')}</label>
           <input type="number" class="oi-field" data-idx="${idx}" data-key="endYear" value="${item.endYear || TAX_YEAR + 20}" />
         </div>
       </div>
       <label class="check-row" style="margin-bottom:0;">
         <input type="checkbox" class="oi-check" data-idx="${idx}" ${item.isEligiblePension ? 'checked' : ''} />
-        <span>Eligible DB Pension (Pension Credit &amp; Splitting)</span>
+        <span>${t('eligibleDBPension')}</span>
       </label>
     `;
     container.appendChild(div);
@@ -817,36 +845,36 @@ function renderRentalCards() {
     div.className = 'mini-card';
     div.innerHTML = `
       <div class="mini-card-head">
-        <span>${escapeHtml(prop.name || `Property #${idx + 1}`)}</span>
-        <button type="button" class="btn btn-ghost btn-sm btn-del-rental" data-idx="${idx}">Remove</button>
+        <span>${escapeHtml(prop.name || `#${idx + 1}`)}</span>
+        <button type="button" class="btn btn-ghost btn-sm btn-del-rental" data-idx="${idx}">${t('remove')}</button>
       </div>
       <div class="field-row">
         <div class="field">
-          <label>Annual Gross Rent ($)</label>
+          <label>${t('grossRent')}</label>
           <input type="number" class="rt-field" data-idx="${idx}" data-key="grossAnnualRent" value="${prop.grossAnnualRent || 0}" step="1000" />
         </div>
         <div class="field">
-          <label>Property Value ($)</label>
+          <label>${t('propValue')}</label>
           <input type="number" class="rt-field" data-idx="${idx}" data-key="propertyValue" value="${prop.propertyValue || 0}" step="10000" />
         </div>
       </div>
       <div class="field-row">
         <div class="field">
-          <label>Mortgage Balance ($)</label>
+          <label>${t('mortgageBal')}</label>
           <input type="number" class="rt-field" data-idx="${idx}" data-key="mortgageBalance" value="${prop.mortgageBalance || 0}" step="5000" />
         </div>
         <div class="field">
-          <label>Mortgage Interest/yr ($)</label>
+          <label>${t('mortgageInt')}</label>
           <input type="number" class="rt-exp" data-idx="${idx}" data-exp="mortgageInterest" value="${exp.mortgageInterest || 0}" step="500" />
         </div>
       </div>
       <div class="field-row">
         <div class="field">
-          <label>Annual Mortgage Pmt ($)</label>
+          <label>${t('mortgagePmt')}</label>
           <input type="number" class="rt-field" data-idx="${idx}" data-key="mortgagePaymentAnnual" value="${prop.mortgagePaymentAnnual || 0}" step="1000" />
         </div>
         <div class="field">
-          <label>Other Operating Exp ($)</label>
+          <label>${t('otherOpExp')}</label>
           <input type="number" class="rt-exp" data-idx="${idx}" data-exp="propertyTax" value="${(exp.propertyTax || 0) + (exp.insurance || 0) + (exp.repairs || 0) + (exp.management || 0) + (exp.utilities || 0) + (exp.other || 0)}" step="500" />
         </div>
       </div>
@@ -918,46 +946,42 @@ function renderKPIs() {
   const b = pinnedBaseline?.summary || null;
   const real = uiState.useReal;
 
-  setText('kpi-dollar-tag', real ? `${s.baseYear} $` : 'Future $');
-  setText('kpi-estate-age-pill', `Age ${s.projectionEndAge}`);
+  setText('kpi-dollar-tag', real ? `${s.baseYear} $` : t('kpiFutureTag'));
+  setText('kpi-estate-age-pill', t('agePrefix', { age: s.projectionEndAge }));
 
-  // 1. Sustainability
   const lastsEl = document.getElementById('kpi-lasts');
   const healthPill = document.getElementById('kpi-health-pill');
   if (s.isDepleted) {
-    setText('kpi-lasts', `Depletes at ${s.moneyLastsUntilAge}`);
+    setText('kpi-lasts', t('kpiDepletesAt', { age: s.moneyLastsUntilAge }));
     if (lastsEl) lastsEl.className = 'kpi-value bad';
-    if (healthPill) { healthPill.textContent = 'At Risk'; healthPill.className = 'pill pill-bad'; }
+    if (healthPill) { healthPill.textContent = t('kpiAtRisk'); healthPill.className = 'pill pill-bad'; }
   } else {
-    setText('kpi-lasts', `Age ${s.projectionEndAge}+`);
+    setText('kpi-lasts', t('kpiAgePlus', { age: s.projectionEndAge }));
     if (lastsEl) lastsEl.className = 'kpi-value good';
-    if (healthPill) { healthPill.textContent = 'On Track'; healthPill.className = 'pill pill-good'; }
+    if (healthPill) { healthPill.textContent = t('kpiOnTrack'); healthPill.className = 'pill pill-good'; }
   }
   const peakNW = real ? s.peakNetWorthReal : s.peakNetWorth;
-  setText('kpi-peak-sub', `Peak NW: ${formatCompact(peakNW)} · Ret: ${formatCompact(real ? s.netWorthAtRetirementReal : s.netWorthAtRetirement)}`);
+  const retNW = real ? s.netWorthAtRetirementReal : s.netWorthAtRetirement;
+  setText('kpi-peak-sub', t('kpiPeakSub', { peak: formatCompact(peakNW), ret: formatCompact(retNW) }));
 
-  // 2. Retirement Cash Flow
   const avgSpend = real ? s.averageAfterTaxInRetirementReal : s.averageAfterTaxInRetirement;
-  setText('kpi-monthly-spend', `${formatCurrency(Math.round(avgSpend / 12))}/mo`);
-  setText('kpi-annual-spend-sub', `${formatCurrency(avgSpend)}/yr avg spendable`);
+  setText('kpi-monthly-spend', `${formatCurrency(Math.round(avgSpend / 12))}${t('perMonth')}`);
+  setText('kpi-annual-spend-sub', t('kpiAvgSpendable', { amt: formatCurrency(avgSpend) }));
 
-  // 3. Lifetime Taxes
   const totalTax = real ? s.totalLifetimeTaxReal : s.totalLifetimeTax;
   const totalClawback = real ? s.totalOASClawbackReal : s.totalOASClawback;
   setText('kpi-total-tax', formatCompact(totalTax));
-  setText('kpi-avg-rate-pill', `${(s.averageTaxRateInRetirement * 100).toFixed(1)}% ret. avg`);
+  setText('kpi-avg-rate-pill', t('kpiRetAvgRate', { rate: (s.averageTaxRateInRetirement * 100).toFixed(1) }));
   setText('kpi-oas-clawback-sub', totalClawback > 0
-    ? `⚠️ OAS Clawback: ${formatCurrency(totalClawback)}`
-    : '✅ $0 OAS Clawback triggered');
+    ? t('kpiClawbackTriggered', { amt: formatCurrency(totalClawback) })
+    : t('kpiZeroClawback'));
 
-  // 4. After-Tax Estate
   const afterTaxEstate = real ? s.finalAfterTaxEstateReal : s.finalAfterTaxEstate;
   const grossEstate = real ? s.finalGrossNetWorthReal : s.finalGrossNetWorth;
   const estateTax = real ? s.estimatedEstateTaxReal : s.estimatedEstateTax;
   setText('kpi-aftertax-estate', formatCompact(afterTaxEstate));
-  setText('kpi-estate-tax-sub', `Gross ${formatCompact(grossEstate)} − ${formatCompact(estateTax)} terminal tax`);
+  setText('kpi-estate-tax-sub', t('kpiEstateSub', { gross: formatCompact(grossEstate), tax: formatCompact(estateTax) }));
 
-  // A/B Baseline Deltas
   renderDelta('kpi-delta-tax', b ? totalTax - (real ? b.totalLifetimeTaxReal : b.totalLifetimeTax) : null, true);
   renderDelta('kpi-delta-estate', b ? afterTaxEstate - (real ? b.finalAfterTaxEstateReal : b.finalAfterTaxEstate) : null, false);
   renderDelta('kpi-delta-spend', b ? avgSpend - (real ? b.averageAfterTaxInRetirementReal : b.averageAfterTaxInRetirement) : null, false);
@@ -966,10 +990,10 @@ function renderKPIs() {
     const el = document.getElementById('kpi-delta-lasts');
     if (el) {
       el.classList.remove('hidden');
-      if (yrsDiff === 0) { el.className = 'kpi-delta neutral'; el.textContent = 'Same horizon vs baseline'; }
+      if (yrsDiff === 0) { el.className = 'kpi-delta neutral'; el.textContent = t('deltaSameHorizon'); }
       else {
         el.className = `kpi-delta ${yrsDiff > 0 ? 'pos' : 'neg'}`;
-        el.textContent = `${yrsDiff > 0 ? '+' : ''}${yrsDiff} yrs vs baseline`;
+        el.textContent = t('deltaYrsVsBase', { diff: `${yrsDiff > 0 ? '+' : ''}${yrsDiff}` });
       }
     }
   } else {
@@ -984,24 +1008,24 @@ function renderDelta(id, diff, lowerIsBetter) {
   el.classList.remove('hidden');
   if (Math.abs(diff) < 50) {
     el.className = 'kpi-delta neutral';
-    el.textContent = 'No change vs baseline';
+    el.textContent = t('deltaNoChange');
     return;
   }
   const good = lowerIsBetter ? diff < 0 : diff > 0;
   el.className = `kpi-delta ${good ? 'pos' : 'neg'}`;
-  el.textContent = `${diff > 0 ? '+' : ''}${formatCompact(diff)} vs baseline`;
+  el.textContent = t('deltaVsBase', { diff: `${diff > 0 ? '+' : ''}${formatCompact(diff)}` });
 }
 
 // ─── Render Charts ────────────────────────────────────────────────────────────
 function updatePrimaryChartHeader() {
-  const titles = {
-    networth: ['Net Worth by Account Type', 'Stacked balances across RRSP/RRIF, TFSA, Non-Reg, and Property Equity'],
-    income: ['Annual Cash Flow Sources', 'Stacked pre-tax inflows & withdrawals overlaid with after-tax spending target'],
-    taxes: ['Annual Taxes & Effective Tax Rate', 'Income/payroll tax, OAS clawback (15%), and household effective tax rate %'],
+  const map = {
+    networth: ['chartTitleNW', 'chartSubNW'],
+    income: ['chartTitleInc', 'chartSubInc'],
+    taxes: ['chartTitleTax', 'chartSubTax'],
   };
-  const [t, sub] = titles[uiState.chartMode] || titles.networth;
-  setText('primary-chart-title', t);
-  setText('primary-chart-subtitle', sub);
+  const [tk, sk] = map[uiState.chartMode] || map.networth;
+  setText('primary-chart-title', t(tk));
+  setText('primary-chart-subtitle', t(sk));
 }
 
 function renderCharts() {
@@ -1028,65 +1052,38 @@ function renderInsights() {
   const real = uiState.useReal;
   const items = [];
 
-  // 1. Depletion or Longevity margin
   if (summary.isDepleted) {
-    items.push({
-      tone: 'bad',
-      html: `<strong>Shortfall Alert:</strong> Investments run out at age <strong>${summary.moneyLastsUntilAge}</strong>. Try lowering annual spending, delaying retirement by 1–2 years, or deferring CPP/OAS.`,
-    });
+    items.push({ tone: 'bad', html: t('insShortfall', { age: summary.moneyLastsUntilAge }) });
   } else {
     const estateVal = real ? summary.finalAfterTaxEstateReal : summary.finalAfterTaxEstate;
-    items.push({
-      tone: 'good',
-      html: `<strong>Fully Funded to Age ${summary.projectionEndAge}:</strong> Projected after-tax estate of <strong>${formatCurrency(estateVal)}</strong> (${real ? summary.baseYear + ' $' : 'future $'}).`,
-    });
+    const unit = real ? t('unitReal', { year: summary.baseYear }) : t('kpiFutureTag');
+    items.push({ tone: 'good', html: t('insFunded', { age: summary.projectionEndAge, val: formatCurrency(estateVal), unit }) });
   }
 
-  // 2. Terminal Estate Tax Exposure
   const estTax = real ? summary.estimatedEstateTaxReal : summary.estimatedEstateTax;
   if (estTax > 50000) {
-    items.push({
-      tone: 'warn',
-      html: `<strong>Terminal Estate Tax Exposure (${formatCompact(estTax)}):</strong> Large remaining RRSP/RRIF or unrealized Non-Reg gains trigger deemed disposition tax at age ${summary.projectionEndAge}. Consider enabling/raising RRSP Meltdown.`,
-    });
+    items.push({ tone: 'warn', html: t('insEstateWarn', { tax: formatCompact(estTax), age: summary.projectionEndAge }) });
   } else {
-    items.push({
-      tone: 'good',
-      html: `<strong>Low Terminal Estate Tax (${formatCurrency(estTax)}):</strong> Drawing RRSP/Non-Reg ahead of TFSA leaves most remaining wealth inside tax-free TFSA accounts.`,
-    });
+    items.push({ tone: 'good', html: t('insEstateGood', { tax: formatCurrency(estTax) }) });
   }
 
-  // 3. OAS Clawback
   const claw = real ? summary.totalOASClawbackReal : summary.totalOASClawback;
   const clawYears = yearByYear.filter(y => y.person1OASClawback + y.person2OASClawback > 0).length;
   if (claw > 0) {
-    items.push({
-      tone: 'warn',
-      html: `<strong>OAS Recovery Tax (${formatCurrency(claw)} across ${clawYears} yr${clawYears > 1 ? 's' : ''}):</strong> Net income exceeded the inflation-indexed $95,323 threshold. Click red rows in the schedule to inspect.`,
-    });
+    items.push({ tone: 'warn', html: t('insClawbackWarn', { amt: formatCurrency(claw), yrs: clawYears }) });
   } else if (yearByYear.some(y => y.person1OAS + y.person2OAS > 0)) {
-    items.push({
-      tone: 'good',
-      html: `<strong>Zero OAS Clawback:</strong> Income stayed safely under the $95,323 (2026-indexed) threshold throughout retirement.`,
-    });
+    items.push({ tone: 'good', html: t('insClawbackGood') });
   }
 
-  // 4. RRSP Meltdown & Pension Splitting Savings
   const totalMeltGross = yearByYear.reduce((s, y) => s + (real ? y.meltdownGross / y.inflationFactor : y.meltdownGross), 0);
   const totalMeltTFSA = yearByYear.reduce((s, y) => s + (real ? y.meltdownToTFSA / y.inflationFactor : y.meltdownToTFSA), 0);
   if (totalMeltGross > 0) {
-    items.push({
-      tone: 'info',
-      html: `<strong>RRSP Meltdown Active:</strong> Proactively shifted <strong>${formatCompact(totalMeltGross)}</strong> out of RRSP during pre-OAS gap years, filling <strong>${formatCompact(totalMeltTFSA)}</strong> of tax-free TFSA room.`,
-    });
+    items.push({ tone: 'info', html: t('insMeltdown', { gross: formatCompact(totalMeltGross), tfsa: formatCompact(totalMeltTFSA) }) });
   }
 
   const totalSplitSaved = yearByYear.reduce((s, y) => s + ((y.audit?.pensionSplit?.taxSaved || 0) / (real ? y.inflationFactor : 1)), 0);
   if (totalSplitSaved > 100) {
-    items.push({
-      tone: 'info',
-      html: `<strong>Form T1032 Pension Splitting:</strong> Auto-optimized eligible RRIF/pension splits saved <strong>${formatCurrency(Math.round(totalSplitSaved))}</strong> in lifetime taxes.`,
-    });
+    items.push({ tone: 'info', html: t('insSplit', { saved: formatCurrency(Math.round(totalSplitSaved)) }) });
   }
 
   list.innerHTML = items.map(it => `
@@ -1110,9 +1107,9 @@ function renderTable() {
 
   if (view === 'overall') {
     thead.innerHTML = `<tr>
-      <th>Year</th><th>Age</th><th>Salary</th><th>CPP + OAS</th><th>Other/Rent</th>
-      <th>RRSP/RRIF</th><th>TFSA / Non-Reg</th><th>Meltdown Net</th>
-      <th>Total Tax</th><th>OAS Clawback</th><th>Spendable</th><th>Target</th><th>End Net Worth</th>
+      <th>${t('thYear')}</th><th>${t('thAge')}</th><th>${t('thSalary')}</th><th>${t('thCPPOAS')}</th><th>${t('thOtherRent')}</th>
+      <th>${t('thRRSP')}</th><th>${t('thTFSANonReg')}</th><th>${t('thMeltdownNet')}</th>
+      <th>${t('thTotalTax')}</th><th>${t('thOASClawback')}</th><th>${t('thSpendable')}</th><th>${t('thTarget')}</th><th>${t('thEndNW')}</th>
     </tr>`;
 
     tbody.innerHTML = rows.map(r => {
@@ -1150,9 +1147,9 @@ function renderTable() {
   } else {
     const isP1 = view === 'p1';
     thead.innerHTML = `<tr>
-      <th>Year</th><th>Age</th><th>Salary</th><th>CPP</th><th>OAS</th>
-      <th>RRSP/RRIF W/D</th><th>TFSA W/D</th><th>Non-Reg W/D</th>
-      <th>Tax</th><th>OAS Clawback</th><th>Marg. Rate</th><th>End RRSP/RRIF</th><th>End TFSA</th>
+      <th>${t('thYear')}</th><th>${t('thAge')}</th><th>${t('thSalary')}</th><th>CPP</th><th>OAS</th>
+      <th>${t('thRRSPWD')}</th><th>${t('thTFSAWD')}</th><th>${t('thNonRegWD')}</th>
+      <th>${t('thTax')}</th><th>${t('thOASClawback')}</th><th>${t('thMargRate')}</th><th>${t('thEndRRSP')}</th><th>${t('thEndTFSA')}</th>
     </tr>`;
 
     tbody.innerHTML = rows.map(r => {
@@ -1193,7 +1190,48 @@ function renderTable() {
   });
 }
 
-// ─── Interactive Year Audit Drawer (Replaces Raw Text Log Wall!) ──────────────
+// ─── Localized Decision Notes Builder for Year Audit Drawer ───────────────────
+function buildLocalizedAuditNotes(row, real) {
+  const sc = (v) => real ? Math.round((v || 0) / (row.inflationFactor || 1)) : Math.round(v || 0);
+  if (getLang() !== 'zh') return row.logs || [];
+
+  const notes = [];
+  const emp = row.person1Employment + row.person2Employment;
+  const cpp = row.person1CPP + row.person2CPP;
+  const oas = row.person1OAS + row.person2OAS;
+  const oth = row.rentalNetIncome + row.otherIncome;
+  const fixedTotal = emp + cpp + oas + oth;
+
+  notes.push(`当年固定税前收入合计 ${formatCurrency(sc(fixedTotal))}（薪资 ${formatCurrency(sc(emp))}，CPP ${formatCurrency(sc(cpp))}，OAS ${formatCurrency(sc(oas))}，租金/其他 ${formatCurrency(sc(oth))}）。`);
+
+  if (row.person1RRIFWithdrawal > 0 || row.person2RRIFWithdrawal > 0) {
+    notes.push(`RRIF 提取：成员 1 提取 ${formatCurrency(sc(row.person1RRIFWithdrawal))}${row.person2Age ? `，成员 2 提取 ${formatCurrency(sc(row.person2RRIFWithdrawal))}` : ''}（按 CRA 1 月 1 日余额法定比例计算）。`);
+  }
+
+  if (row.anyRetired) {
+    notes.push(`当年税后目标生活支出 ${formatCurrency(sc(row.targetSpending))}；迭代求解器经 ${row.audit.iterations} 轮精确收敛，家庭总税 ${formatCurrency(sc(row.householdTax))}，实际税后可支配 ${formatCurrency(sc(row.netSpendable))}，偏差 ${row.surplus >= 0 ? '+' : ''}${formatCurrency(sc(row.surplus))}。`);
+  } else {
+    notes.push(`工作积累阶段：当年供款 RRSP ${formatCurrency(sc(row.person1RRSPContribution + row.person2RRSPContribution))}，TFSA ${formatCurrency(sc(row.person1TFSAContribution + row.person2TFSAContribution))}。`);
+  }
+
+  if (row.meltdownGross > 0) {
+    const effMeltRate = ((row.meltdownTax / row.meltdownGross) * 100).toFixed(1);
+    notes.push(`RRSP 提前平滑提取（Meltdown）：额外提取税前 ${formatCurrency(sc(row.meltdownGross))} → 精确边际税 ${formatCurrency(sc(row.meltdownTax))}（${effMeltRate}%）→ 转入免税 TFSA ${formatCurrency(sc(row.meltdownToTFSA))}，溢出转入非注册账户 ${formatCurrency(sc(row.meltdownToNonReg))}。`);
+  }
+
+  if (row.audit.pensionSplit?.taxSaved > 0) {
+    const dir = row.audit.pensionSplit.direction === 'p1ToP2' ? '成员 1 → 成员 2' : '成员 2 → 成员 1';
+    notes.push(`Form T1032 养老金拆分：拆分 ${formatCurrency(sc(row.audit.pensionSplit.splitAmount))}（${dir}），为家庭节省税款/OAS 回收税 ${formatCurrency(sc(row.audit.pensionSplit.taxSaved))}。`);
+  }
+
+  if (row.person1Age === 71 || row.person2Age === 71) {
+    notes.push(`CRA 71 岁规则提醒：年满 71 岁当年 12 月 31 日前剩余 RRSP 自动转为 RRIF，首次强制最低提取将于次年（72 岁）开始。`);
+  }
+
+  return notes;
+}
+
+// ─── Interactive Year Audit Drawer ────────────────────────────────────────────
 function openAuditDrawer(year) {
   if (!projectionResults) return;
   const row = projectionResults.yearByYear.find(r => r.year === year);
@@ -1202,10 +1240,17 @@ function openAuditDrawer(year) {
   uiState.selectedYear = year;
   const real = uiState.useReal;
   const sc = (val) => real ? Math.round((val || 0) / (row.inflationFactor || 1)) : Math.round(val || 0);
-  const dollarLabel = real ? `${projectionResults.summary.baseYear} Today's $` : `${year} Nominal $`;
+  const dollarLabel = real
+    ? t('unitReal', { year: projectionResults.summary.baseYear })
+    : t('unitNom', { year: row.year });
+  const agesStr = `${row.person1Age}${row.person2Age ? ' / ' + row.person2Age : ''}`;
 
-  setText('drawer-title', `Year ${row.year} Audit — Age ${row.person1Age}${row.person2Age ? ' / ' + row.person2Age : ''}`);
-  setText('drawer-subtitle', `${row.anyRetired ? 'Retirement Phase' : 'Accumulation Phase'} · Displayed in ${dollarLabel} (CPI ×${row.inflationFactor.toFixed(2)})`);
+  setText('drawer-title', t('drawerTitle', { year: row.year, ages: agesStr }));
+  setText('drawer-subtitle', t('drawerSub', {
+    phase: row.anyRetired ? t('phaseRet') : t('phaseAcc'),
+    unit: dollarLabel,
+    cpi: row.inflationFactor.toFixed(2),
+  }));
 
   const fixedIn = row.person1Employment + row.person2Employment + row.person1CPP + row.person2CPP + row.person1OAS + row.person2OAS + row.rentalNetIncome + row.otherIncome;
   const totalWithdrawals = row.person1RRSPWithdrawal + row.person1RRIFWithdrawal + row.person1TFSAWithdrawal + row.person1NonRegWithdrawal
@@ -1215,76 +1260,77 @@ function openAuditDrawer(year) {
   const body = document.getElementById('drawer-body');
   if (!body) return;
 
-  const p1BracketHtml = renderPersonTaxAudit(planData.person1.name || 'Person 1', row.audit.p1TaxDetail, row, real);
-  const p2BracketHtml = row.audit.p2TaxDetail
-    ? renderPersonTaxAudit(planData.person2.name || 'Person 2', row.audit.p2TaxDetail, row, real)
-    : '';
+  const p1Name = planData.person1.name || t('person1');
+  const p2Name = planData.person2.name || t('person2');
+  const p1BracketHtml = renderPersonTaxAudit(p1Name, row.audit.p1TaxDetail, row, real);
+  const p2BracketHtml = row.audit.p2TaxDetail ? renderPersonTaxAudit(p2Name, row.audit.p2TaxDetail, row, real) : '';
 
   const melt = row.audit.meltdown;
   const tfsa = row.audit.tfsa;
   const hasMelt = (melt.p1Gross + melt.p2Gross) > 0;
+  const provName = getProvinceName(row.audit.province, PROVINCIAL_BRACKETS[row.audit.province]?.name || row.audit.province);
+  const notes = buildLocalizedAuditNotes(row, real);
 
   body.innerHTML = `
-    <!-- 1. Cash Flow Waterfall -->
     <div class="audit-section">
-      <h4>1. Household Cash-Flow Waterfall (${dollarLabel})</h4>
-      <div class="waterfall-row"><span>Fixed Inflows (Salary + CPP + OAS + Rent/Other)</span><span class="mono">${formatCurrency(sc(fixedIn))}</span></div>
-      <div class="waterfall-row"><span>+ Portfolio Withdrawals (RRSP/RRIF/TFSA/Non-Reg)</span><span class="mono">${formatCurrency(sc(totalWithdrawals))}</span></div>
-      <div class="waterfall-row" style="color:var(--danger);"><span>− Total Taxes, Payroll &amp; OAS Clawback</span><span class="mono">−${formatCurrency(sc(row.householdTax))}</span></div>
-      ${totalMeltReinv > 0 ? `<div class="waterfall-row" style="color:var(--success);"><span>− Meltdown Proceeds Reinvested (TFSA + Non-Reg)</span><span class="mono">−${formatCurrency(sc(totalMeltReinv))}</span></div>` : ''}
-      <div class="waterfall-row total"><span>= Net Spendable Cash</span><span class="mono">${formatCurrency(sc(row.netSpendable))}</span></div>
+      <h4>${t('audSec1', { unit: dollarLabel })}</h4>
+      <div class="waterfall-row"><span>${t('audFixedIn')}</span><span class="mono">${formatCurrency(sc(fixedIn))}</span></div>
+      <div class="waterfall-row"><span>${t('audWithdrawals')}</span><span class="mono">${formatCurrency(sc(totalWithdrawals))}</span></div>
+      <div class="waterfall-row" style="color:var(--danger);"><span>${t('audTaxes')}</span><span class="mono">−${formatCurrency(sc(row.householdTax))}</span></div>
+      ${totalMeltReinv > 0 ? `<div class="waterfall-row" style="color:var(--success);"><span>${t('audMeltReinv')}</span><span class="mono">−${formatCurrency(sc(totalMeltReinv))}</span></div>` : ''}
+      <div class="waterfall-row total"><span>${t('audNetSpendable')}</span><span class="mono">${formatCurrency(sc(row.netSpendable))}</span></div>
       ${row.anyRetired ? `
         <div class="waterfall-row sub">
-          <span>Target Spending (${formatCurrency(sc(row.targetSpending))}) · Variance</span>
+          <span>${t('audTargetVar', { target: formatCurrency(sc(row.targetSpending)) })}</span>
           <span class="mono" style="font-weight:600; color:${row.surplus < -50 ? 'var(--danger)' : 'var(--success)'};">
             ${row.surplus >= 0 ? '+' : ''}${formatCurrency(sc(row.surplus))}
           </span>
         </div>` : ''}
     </div>
 
-    <!-- 2. Per-Person Tax Bracket & CRA T1 Breakdown -->
     <div class="audit-section">
-      <h4>2. CRA T1 Tax &amp; Bracket Position (${PROVINCIAL_BRACKETS[row.audit.province]?.name || row.audit.province})</h4>
+      <h4>${t('audSec2', { prov: escapeHtml(provName) })}</h4>
       ${row.audit.pensionSplit?.taxSaved > 0 ? `
         <div class="pill pill-good" style="margin-bottom:10px;">
-          Form T1032 Split: ${formatCurrency(sc(row.audit.pensionSplit.splitAmount))} (${row.audit.pensionSplit.direction === 'p1ToP2' ? 'P1 → P2' : 'P2 → P1'}) saved ${formatCurrency(sc(row.audit.pensionSplit.taxSaved))}
+          ${t('audSplitBanner', {
+            amt: formatCurrency(sc(row.audit.pensionSplit.splitAmount)),
+            dir: row.audit.pensionSplit.direction === 'p1ToP2' ? `${p1Name} → ${p2Name}` : `${p2Name} → ${p1Name}`,
+            saved: formatCurrency(sc(row.audit.pensionSplit.taxSaved)),
+          })}
         </div>` : ''}
       ${p1BracketHtml}
       ${p2BracketHtml}
     </div>
 
-    <!-- 3. Meltdown & TFSA Room Conservation -->
     <div class="audit-section">
-      <h4>3. TFSA Room &amp; RRSP Meltdown Audit</h4>
+      <h4>${t('audSec3')}</h4>
       ${hasMelt ? `
-        <div class="waterfall-row"><span>Extra Gross RRSP Meltdown</span><span class="mono">${formatCurrency(sc(melt.p1Gross + melt.p2Gross))}</span></div>
-        <div class="waterfall-row" style="color:var(--danger);"><span>− Exact Marginal Tax on Meltdown</span><span class="mono">−${formatCurrency(sc(melt.p1Tax + melt.p2Tax))} (${(((melt.p1Tax + melt.p2Tax) / (melt.p1Gross + melt.p2Gross)) * 100).toFixed(1)}%)</span></div>
-        <div class="waterfall-row" style="color:var(--success);"><span>→ Reinvested into TFSA</span><span class="mono">${formatCurrency(sc(melt.p1ToTFSA + melt.p2ToTFSA))}</span></div>
-        <div class="waterfall-row"><span>→ Spillover into Non-Registered</span><span class="mono">${formatCurrency(sc(melt.p1ToNonReg + melt.p2ToNonReg))}</span></div>
-      ` : `<div class="field-help" style="margin-bottom:8px;">No RRSP meltdown triggered in ${row.year}.</div>`}
+        <div class="waterfall-row"><span>${t('audMeltGross')}</span><span class="mono">${formatCurrency(sc(melt.p1Gross + melt.p2Gross))}</span></div>
+        <div class="waterfall-row" style="color:var(--danger);"><span>${t('audMeltTax')}</span><span class="mono">−${formatCurrency(sc(melt.p1Tax + melt.p2Tax))} (${(((melt.p1Tax + melt.p2Tax) / (melt.p1Gross + melt.p2Gross)) * 100).toFixed(1)}%)</span></div>
+        <div class="waterfall-row" style="color:var(--success);"><span>${t('audMeltTFSA')}</span><span class="mono">${formatCurrency(sc(melt.p1ToTFSA + melt.p2ToTFSA))}</span></div>
+        <div class="waterfall-row"><span>${t('audMeltNonReg')}</span><span class="mono">${formatCurrency(sc(melt.p1ToNonReg + melt.p2ToNonReg))}</span></div>
+      ` : `<div class="field-help" style="margin-bottom:8px;">${t('audNoMelt', { year: row.year })}</div>`}
       <div class="waterfall-row sub" style="margin-top:6px;">
-        <span>P1 TFSA Room: Avail ${formatCurrency(sc(tfsa.p1Available))} − Used ${formatCurrency(sc(tfsa.p1Used))}</span>
-        <span class="mono">Left: ${formatCurrency(sc(tfsa.p1Remaining))}</span>
+        <span>${t('audTFSARoomRow', { who: p1Name, avail: formatCurrency(sc(tfsa.p1Available)), used: formatCurrency(sc(tfsa.p1Used)) })}</span>
+        <span class="mono">${t('audLeft', { amt: formatCurrency(sc(tfsa.p1Remaining)) })}</span>
       </div>
       ${row.person2Age ? `
         <div class="waterfall-row sub">
-          <span>P2 TFSA Room: Avail ${formatCurrency(sc(tfsa.p2Available))} − Used ${formatCurrency(sc(tfsa.p2Used))}</span>
-          <span class="mono">Left: ${formatCurrency(sc(tfsa.p2Remaining))}</span>
+          <span>${t('audTFSARoomRow', { who: p2Name, avail: formatCurrency(sc(tfsa.p2Available)), used: formatCurrency(sc(tfsa.p2Used)) })}</span>
+          <span class="mono">${t('audLeft', { amt: formatCurrency(sc(tfsa.p2Remaining)) })}</span>
         </div>` : ''}
     </div>
 
-    <!-- 4. Engine Decision Trail -->
     <div class="audit-section">
-      <h4>4. Engine Calculation Notes (${row.audit.iterations} solver pass${row.audit.iterations > 1 ? 'es' : ''})</h4>
+      <h4>${t('audSec4', { n: row.audit.iterations })}</h4>
       <ul style="padding-left:16px; color:var(--text-secondary); font-size:0.8rem; line-height:1.6;">
-        ${(row.logs || []).map(l => `<li style="margin-bottom:4px;">${escapeHtml(l)}</li>`).join('')}
+        ${notes.map(l => `<li style="margin-bottom:4px;">${escapeHtml(l)}</li>`).join('')}
       </ul>
     </div>
   `;
 
   document.getElementById('audit-drawer')?.classList.add('open');
   document.getElementById('drawer-backdrop')?.classList.add('open');
-  // Highlight selected row in table
   document.querySelectorAll('#proj-table-body tr').forEach(tr => {
     tr.classList.toggle('is-selected', Number(tr.dataset.year) === year);
   });
@@ -1297,7 +1343,6 @@ function renderPersonTaxAudit(name, taxDetail, row, real) {
   const taxableShown = sc(taxDetail.taxableIncome);
   const oasLineShown = sc(row.audit.oasThreshold);
 
-  // Build visual bracket segments up to max(taxableShown * 1.15, 160k)
   const palette = ['#10b981', '#3b82f6', '#6366f1', '#f59e0b', '#ef4444', '#be123c', '#881337'];
   const maxDisplay = Math.max(taxableShown * 1.12, brackets[Math.min(3, brackets.length - 1)].max || 150000);
   let activeSeg = brackets[0];
@@ -1319,27 +1364,30 @@ function renderPersonTaxAudit(name, taxDetail, row, real) {
   const roomToNext = activeSeg.max === Infinity ? null : Math.max(0, activeSeg.max - taxableShown);
   const oasCushion = oasLineShown - sc(taxDetail.netIncomeForOAS);
 
+  const surtaxNote = taxDetail.ontarioSurtax ? t('audSurtaxNote', { amt: formatCurrency(sc(taxDetail.ontarioSurtax)) }) : '';
+  const ohpNote = taxDetail.ontarioHealthPremium ? t('audOHPNote', { amt: formatCurrency(sc(taxDetail.ontarioHealthPremium)) }) : '';
+
   return `
     <div style="background:var(--bg-subtle); border:1px solid var(--border); border-radius:var(--radius-md); padding:11px 12px; margin-bottom:10px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px; flex-wrap:wrap;">
         <strong>${escapeHtml(name)}</strong>
         <span class="mono" style="font-size:0.78rem; color:var(--text-secondary);">
-          Taxable: <strong>${formatCurrency(taxableShown)}</strong> · Marginal: <strong>${((taxDetail.marginalRate?.combined || 0) * 100).toFixed(1)}%</strong>
+          ${t('audTaxable')} <strong>${formatCurrency(taxableShown)}</strong> · ${t('audMarginal')} <strong>${((taxDetail.marginalRate?.combined || 0) * 100).toFixed(1)}%</strong>
         </span>
       </div>
       <div class="bracket-bar-wrap">
         <div class="bracket-bar">${segs}</div>
         <div class="bracket-meta">
-          <span>${roomToNext !== null ? `Room in bracket: <strong>${formatCurrency(roomToNext)}</strong>` : 'Top tax bracket'}</span>
-          <span>${oasCushion >= 0 ? `Below OAS line by <strong>${formatCurrency(oasCushion)}</strong>` : `<strong style="color:var(--danger);">Over OAS line by ${formatCurrency(Math.abs(oasCushion))}</strong>`}</span>
+          <span>${roomToNext !== null ? t('audRoomBracket', { amt: formatCurrency(roomToNext) }) : t('audTopBracket')}</span>
+          <span>${oasCushion >= 0 ? t('audBelowOAS', { amt: formatCurrency(oasCushion) }) : t('audOverOAS', { amt: formatCurrency(Math.abs(oasCushion)) })}</span>
         </div>
       </div>
-      <div class="waterfall-row sub"><span>Federal Tax (after 14% credits${taxDetail.fedDetail?.abatement ? ' & QC abatement' : ''})</span><span class="mono">${formatCurrency(sc(taxDetail.federalTax))}</span></div>
-      <div class="waterfall-row sub"><span>Provincial Tax${taxDetail.ontarioSurtax ? ` (incl. ${formatCurrency(sc(taxDetail.ontarioSurtax))} ON Surtax)` : ''}${taxDetail.ontarioHealthPremium ? ` + ${formatCurrency(sc(taxDetail.ontarioHealthPremium))} OHP` : ''}</span><span class="mono">${formatCurrency(sc(taxDetail.provincialTax))}</span></div>
-      ${taxDetail.oasClawback > 0 ? `<div class="waterfall-row sub" style="color:var(--danger);"><span>OAS Recovery Tax (Line 23500 — 15%)</span><span class="mono">${formatCurrency(sc(taxDetail.oasClawback))}</span></div>` : ''}
-      ${taxDetail.payrollTaxes > 0 ? `<div class="waterfall-row sub"><span>Payroll Deductions (CPP + CPP2 + EI)</span><span class="mono">${formatCurrency(sc(taxDetail.payrollTaxes))}</span></div>` : ''}
+      <div class="waterfall-row sub"><span>${t('audFedTax', { qc: taxDetail.fedDetail?.abatement ? t('audQcAbate') : '' })}</span><span class="mono">${formatCurrency(sc(taxDetail.federalTax))}</span></div>
+      <div class="waterfall-row sub"><span>${t('audProvTax', { surtax: surtaxNote, ohp: ohpNote })}</span><span class="mono">${formatCurrency(sc(taxDetail.provincialTax))}</span></div>
+      ${taxDetail.oasClawback > 0 ? `<div class="waterfall-row sub" style="color:var(--danger);"><span>${t('audOASLine')}</span><span class="mono">${formatCurrency(sc(taxDetail.oasClawback))}</span></div>` : ''}
+      ${taxDetail.payrollTaxes > 0 ? `<div class="waterfall-row sub"><span>${t('audPayroll')}</span><span class="mono">${formatCurrency(sc(taxDetail.payrollTaxes))}</span></div>` : ''}
       <div class="waterfall-row" style="font-weight:600; border-top:1px dashed var(--border); margin-top:4px; padding-top:6px;">
-        <span>Total Tax (${(taxDetail.effectiveRate * 100).toFixed(1)}% effective)</span>
+        <span>${t('audTotalTaxRow', { rate: (taxDetail.effectiveRate * 100).toFixed(1) })}</span>
         <span class="mono" style="color:var(--danger);">${formatCurrency(sc(taxDetail.totalTax))}</span>
       </div>
     </div>
@@ -1360,17 +1408,18 @@ function renderMethodology() {
 
   const provCode = planData.settings.province || 'ON';
   const prov = PROVINCIAL_BRACKETS[provCode] || PROVINCIAL_BRACKETS.ON;
+  const provName = getProvinceName(provCode, prov.name);
 
   const fedRows = FEDERAL_BRACKETS.map(b => `
     <tr>
-      <td class="mono">${formatCurrency(b.min)} – ${b.max === Infinity ? 'and up' : formatCurrency(b.max)}</td>
+      <td class="mono">${formatCurrency(b.min)} – ${b.max === Infinity ? t('methAndUp') : formatCurrency(b.max)}</td>
       <td class="num mono"><strong>${(b.rate * 100).toFixed(2)}%</strong></td>
     </tr>
   `).join('');
 
   const provRows = prov.brackets.map(b => `
     <tr>
-      <td class="mono">${formatCurrency(b.min)} – ${b.max === Infinity ? 'and up' : formatCurrency(b.max)}</td>
+      <td class="mono">${formatCurrency(b.min)} – ${b.max === Infinity ? t('methAndUp') : formatCurrency(b.max)}</td>
       <td class="num mono"><strong>${(b.rate * 100).toFixed(2)}%</strong></td>
     </tr>
   `).join('');
@@ -1378,7 +1427,7 @@ function renderMethodology() {
   const rrifAges = [65, 71, 72, 75, 80, 85, 90, 95];
   const rrifRows = rrifAges.map(age => `
     <tr>
-      <td class="mono">Age ${age}</td>
+      <td class="mono">${t('agePrefix', { age })}</td>
       <td class="num mono">${(RRIF_MIN_WITHDRAWAL[age] * 100).toFixed(2)}%</td>
     </tr>
   `).join('');
@@ -1388,54 +1437,53 @@ function renderMethodology() {
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="card-title">2026 Federal Tax Brackets (Bill C-4)</div>
-            <div class="card-subtitle">Non-refundable credit rate: ${(FEDERAL_CREDIT_RATE * 100).toFixed(0)}% · BPA: ${formatCurrency(FEDERAL_BPA_CONFIG.max)} (phases to ${formatCurrency(FEDERAL_BPA_CONFIG.min)})</div>
+            <div class="card-title">${t('methFedTitle')}</div>
+            <div class="card-subtitle">${t('methFedSub', { rate: (FEDERAL_CREDIT_RATE * 100).toFixed(0), max: formatCurrency(FEDERAL_BPA_CONFIG.max), min: formatCurrency(FEDERAL_BPA_CONFIG.min) })}</div>
           </div>
         </div>
         <table class="ref-table">
-          <thead><tr><th>Taxable Income (2026 $)</th><th class="num">Federal Rate</th></tr></thead>
+          <thead><tr><th>${t('methIncomeCol')}</th><th class="num">${t('methFedRateCol')}</th></tr></thead>
           <tbody>${fedRows}</tbody>
         </table>
         <p class="field-help" style="margin-top:10px;">
-          • Federal Age Amount (65+): ${formatCurrency(AGE_CREDIT.federalAmount)} (claws back at 15% over ${formatCurrency(AGE_CREDIT.incomeThreshold)}).<br/>
-          • Federal Pension Income Credit (Line 31400): ${formatCurrency(PENSION_INCOME_CREDIT_AMOUNT)} × 14% on eligible DB pension &amp; RRIF (65+).
+          ${t('methFedFoot', { ageAmt: formatCurrency(AGE_CREDIT.federalAmount), ageThr: formatCurrency(AGE_CREDIT.incomeThreshold), penAmt: formatCurrency(PENSION_INCOME_CREDIT_AMOUNT) })}
         </p>
       </div>
 
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="card-title">2026 ${escapeHtml(prov.name)} Brackets</div>
-            <div class="card-subtitle">Provincial BPA: ${formatCurrency(prov.bpa)}${prov.ageCredit ? ` · Age Amount: ${formatCurrency(prov.ageCredit.amount)}` : ''}</div>
+            <div class="card-title">${t('methProvTitle', { prov: escapeHtml(provName) })}</div>
+            <div class="card-subtitle">${t('methProvSub', { bpa: formatCurrency(prov.bpa), agePart: prov.ageCredit ? t('methProvAgePart', { amt: formatCurrency(prov.ageCredit.amount) }) : '' })}</div>
           </div>
         </div>
         <table class="ref-table">
-          <thead><tr><th>Taxable Income (2026 $)</th><th class="num">${provCode} Rate</th></tr></thead>
+          <thead><tr><th>${t('methIncomeCol')}</th><th class="num">${t('methProvRateCol', { code: provCode })}</th></tr></thead>
           <tbody>${provRows}</tbody>
         </table>
         <p class="field-help" style="margin-top:10px;">
-          ${prov.surtax ? `• <strong>Ontario Surtax:</strong> 20% on basic provincial tax over ${formatCurrency(prov.surtax.threshold1)}, plus 36% over ${formatCurrency(prov.surtax.threshold2)}.<br/>` : ''}
-          ${prov.hasHealthPremium ? `• <strong>Ontario Health Premium (ON428):</strong> Fixed nominal tiers from $0 (≤$20k) up to $900 (> $200.6k).<br/>` : ''}
-          ${prov.federalAbatement ? `• <strong>Quebec Abatement:</strong> 16.5% reduction on Basic Federal Tax.<br/>` : ''}
-          • All brackets and credits auto-index annually by your configured inflation rate (except ON Health Premium, per Ontario law).
+          ${prov.surtax ? t('methONSurtax', { t1: formatCurrency(prov.surtax.threshold1), t2: formatCurrency(prov.surtax.threshold2) }) : ''}
+          ${prov.hasHealthPremium ? t('methONOHP') : ''}
+          ${prov.federalAbatement ? t('methQCAbate') : ''}
+          ${t('methProvIndex')}
         </p>
       </div>
 
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="card-title">2026 CPP, OAS, RRSP &amp; TFSA Parameters</div>
-            <div class="card-subtitle">Official Service Canada &amp; CRA 2026 baselines</div>
+            <div class="card-title">${t('methBenTitle')}</div>
+            <div class="card-subtitle">${t('methBenSub')}</div>
           </div>
         </div>
         <table class="ref-table">
           <tbody>
-            <tr><td>CPP Max Monthly at Age 65</td><td class="num mono"><strong>${formatCurrency(CPP.maxMonthlyAt65_2026)}/mo</strong></td></tr>
-            <tr><td>CPP Early / Late Adjustment</td><td class="num mono">−0.6%/mo (60–64) · +0.7%/mo (66–70)</td></tr>
-            <tr><td>OAS Max Monthly (65–74 / 75+)</td><td class="num mono"><strong>${formatCurrency(OAS.maxMonthly65to74_2026)}</strong> / <strong>${formatCurrency(OAS.maxMonthly75plus_2026)}</strong></td></tr>
-            <tr><td>OAS Clawback Threshold (Line 23500)</td><td class="num mono"><strong>${formatCurrency(OAS.clawbackThreshold)}</strong> (15%, tax-deductible)</td></tr>
-            <tr><td>TFSA Annual Limit (Indexed in $500 steps)</td><td class="num mono"><strong>${formatCurrency(TFSA_ANNUAL_LIMIT_2026)}/yr</strong></td></tr>
-            <tr><td>RRSP Annual Dollar Limit</td><td class="num mono"><strong>${formatCurrency(RRSP_LIMIT_2026)}</strong> (18% earned income)</td></tr>
+            <tr><td>${t('methCPPMax')}</td><td class="num mono"><strong>${formatCurrency(CPP.maxMonthlyAt65_2026)}${t('perMonth')}</strong></td></tr>
+            <tr><td>${t('methCPPAdj')}</td><td class="num mono">${t('methCPPAdjVal')}</td></tr>
+            <tr><td>${t('methOASMax')}</td><td class="num mono"><strong>${formatCurrency(OAS.maxMonthly65to74_2026)}</strong> / <strong>${formatCurrency(OAS.maxMonthly75plus_2026)}</strong></td></tr>
+            <tr><td>${t('methOASClaw')}</td><td class="num mono"><strong>${t('methOASClawVal', { amt: formatCurrency(OAS.clawbackThreshold) })}</strong></td></tr>
+            <tr><td>${t('methTFSALim')}</td><td class="num mono"><strong>${formatCurrency(TFSA_ANNUAL_LIMIT_2026)}${t('perYear')}</strong></td></tr>
+            <tr><td>${t('methRRSPLim')}</td><td class="num mono"><strong>${t('methRRSPLimVal', { amt: formatCurrency(RRSP_LIMIT_2026) })}</strong></td></tr>
           </tbody>
         </table>
       </div>
@@ -1443,20 +1491,15 @@ function renderMethodology() {
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="card-title">Engine Modeling Rules &amp; RRIF Schedule</div>
-            <div class="card-subtitle">How every dollar is conserved and verified</div>
+            <div class="card-title">${t('methRulesTitle')}</div>
+            <div class="card-subtitle">${t('methRulesSub')}</div>
           </div>
         </div>
         <table class="ref-table" style="margin-bottom:10px;">
-          <thead><tr><th>RRIF Age (Jan 1)</th><th class="num">CRA Min %</th></tr></thead>
+          <thead><tr><th>${t('methRRIFAgeCol')}</th><th class="num">${t('methRRIFMinCol')}</th></tr></thead>
           <tbody>${rrifRows}</tbody>
         </table>
-        <p class="field-help">
-          • <strong>RRSP → RRIF:</strong> Converts Dec 31 of age 71; first mandatory minimum withdrawal begins at age 72.<br/>
-          • <strong>Non-Registered ACB:</strong> Taxed interest/dividends retained in account step up ACB (DRIP); capital gains defer until actual withdrawal (50% inclusion).<br/>
-          • <strong>RRSP Meltdown:</strong> Exact marginal tax differential is deducted so 100% of gross meltdown = Tax + TFSA + Non-Reg.<br/>
-          • <strong>After-Tax Estate:</strong> Models CRA terminal return deemed disposition on remaining RRSP/RRIF (100% income) &amp; unrealized Non-Reg gains (50% inclusion); TFSA is $0 tax.
-        </p>
+        <p class="field-help">${t('methRulesBody')}</p>
       </div>
     </div>
   `;
@@ -1497,7 +1540,7 @@ function exportProjectionCSV() {
   a.download = `canadian_retirement_${real ? 'real' : 'nominal'}.csv`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  showToast('Exported schedule as CSV.', 'success');
+  showToast(t('toastCSV'), 'success');
 }
 
 // ─── Utility Helpers ──────────────────────────────────────────────────────────

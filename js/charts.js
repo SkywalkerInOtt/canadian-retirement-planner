@@ -1,14 +1,8 @@
 /**
- * Charts Module — Interactive Chart.js Visualizations (v2)
- * Features:
- * - Real (Today's $) / Nominal (Future $) scaling
- * - All Person 1 + Person 2 withdrawals accurately included
- * - True Net Spendable vs Target Spending (excludes reinvested meltdown proceeds)
- * - Milestone vertical annotation lines (Retirement, CPP, OAS, Age 71 RRIF)
- * - Optional Baseline A/B Scenario comparison overlay
- * - Click-any-year callback to open the Year Audit Drawer
- * - Theme-aware colors (Light & Dark mode)
+ * Charts Module — Interactive Bilingual Chart.js Visualizations (v2)
  */
+
+import { t } from './i18n.js';
 
 let charts = {};
 
@@ -23,7 +17,7 @@ function getThemeColors() {
     tooltipBody: isDark ? '#cbd5e1' : '#334155',
     tooltipBorder: isDark ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.12)',
     milestoneLine: isDark ? 'rgba(148, 163, 184, 0.45)' : 'rgba(71, 85, 105, 0.35)',
-    milestoneBg: isDark ? 'rgba(30, 41, 59, 0.9)' : 'rgba(241, 245, 249, 0.95)',
+    milestoneBg: isDark ? 'rgba(30, 41, 59, 0.92)' : 'rgba(241, 245, 249, 0.95)',
     milestoneText: isDark ? '#e2e8f0' : '#334155',
   };
 }
@@ -41,9 +35,6 @@ function formatAxisDollar(v) {
   return `${sign}$${Math.round(abs)}`;
 }
 
-/**
- * Custom Chart.js plugin to draw clean vertical milestone markers (Retire, CPP, OAS, Age 71 RRIF).
- */
 function createMilestonePlugin(milestones, theme) {
   return {
     id: 'milestoneLines',
@@ -53,7 +44,6 @@ function createMilestonePlugin(milestones, theme) {
       if (!chartArea || !scales.x) return;
 
       ctx.save();
-      // De-duplicate labels at identical x-index
       const byIndex = new Map();
       for (const m of milestones) {
         if (m.index < 0 || m.index >= chart.data.labels.length) continue;
@@ -110,28 +100,24 @@ function extractMilestones(yearByYear, planData) {
 
   const findAgeIdx = (age) => yearByYear.findIndex(y => y.person1Age === age);
   const retIdx = findAgeIdx(p1RetAge);
-  if (retIdx > 0) milestones.push({ index: retIdx, label: `Retire (${p1RetAge})` });
+  if (retIdx > 0) milestones.push({ index: retIdx, label: t('msRetire', { age: p1RetAge }) });
 
   const cppIdx = findAgeIdx(p1CppAge);
   if (cppIdx >= 0 && (planData?.person1?.cppPercentOfMax ?? 60) > 0) {
-    milestones.push({ index: cppIdx, label: `CPP (${p1CppAge})` });
+    milestones.push({ index: cppIdx, label: t('msCPP', { age: p1CppAge }) });
   }
 
   const oasIdx = findAgeIdx(p1OasAge);
   if (oasIdx >= 0 && (planData?.person1?.oasYearsInCanada ?? 40) >= 10) {
-    milestones.push({ index: oasIdx, label: `OAS (${p1OasAge})` });
+    milestones.push({ index: oasIdx, label: t('msOAS', { age: p1OasAge }) });
   }
 
   const rrifIdx = findAgeIdx(72);
-  if (rrifIdx >= 0) milestones.push({ index: rrifIdx, label: 'RRIF Min (72)' });
+  if (rrifIdx >= 0) milestones.push({ index: rrifIdx, label: t('msRRIF') });
 
   return milestones;
 }
 
-/**
- * Render the main stage primary chart based on selected chart mode:
- * 'networth' | 'income' | 'taxes'
- */
 export function renderPrimaryChart(yearByYear, options = {}) {
   const {
     mode = 'networth',
@@ -162,7 +148,7 @@ export function renderPrimaryChart(yearByYear, options = {}) {
   if (mode === 'networth') {
     const datasets = [
       {
-        label: 'RRSP / RRIF',
+        label: t('dsRRSP'),
         data: yearByYear.map(d => scaleVal(d.person1RRSP + d.person1RRIF + d.person2RRSP + d.person2RRIF, d, useReal)),
         backgroundColor: 'rgba(99, 102, 241, 0.28)',
         borderColor: '#6366f1',
@@ -174,7 +160,7 @@ export function renderPrimaryChart(yearByYear, options = {}) {
         stack: 'nw',
       },
       {
-        label: 'TFSA (Tax-Free)',
+        label: t('dsTFSA'),
         data: yearByYear.map(d => scaleVal(d.person1TFSA + d.person2TFSA, d, useReal)),
         backgroundColor: 'rgba(16, 185, 129, 0.30)',
         borderColor: '#10b981',
@@ -186,7 +172,7 @@ export function renderPrimaryChart(yearByYear, options = {}) {
         stack: 'nw',
       },
       {
-        label: 'Non-Registered',
+        label: t('dsNonReg'),
         data: yearByYear.map(d => scaleVal(d.person1NonReg + d.person2NonReg, d, useReal)),
         backgroundColor: 'rgba(245, 158, 11, 0.28)',
         borderColor: '#f59e0b',
@@ -199,10 +185,9 @@ export function renderPrimaryChart(yearByYear, options = {}) {
       },
     ];
 
-    const hasProp = yearByYear.some(d => d.propertyEquity > 0);
-    if (hasProp) {
+    if (yearByYear.some(d => d.propertyEquity > 0)) {
       datasets.push({
-        label: 'Property Equity',
+        label: t('dsProperty'),
         data: yearByYear.map(d => scaleVal(d.propertyEquity, d, useReal)),
         backgroundColor: 'rgba(236, 72, 153, 0.24)',
         borderColor: '#ec4899',
@@ -218,7 +203,7 @@ export function renderPrimaryChart(yearByYear, options = {}) {
     if (baseline && baseline.yearByYear) {
       const baseByYear = new Map(baseline.yearByYear.map(y => [y.year, y]));
       datasets.push({
-        label: 'Pinned Baseline (Total NW)',
+        label: t('dsBaseline'),
         data: yearByYear.map(d => {
           const b = baseByYear.get(d.year);
           return b ? scaleVal(b.totalNetWorth, b, useReal) : null;
@@ -238,11 +223,7 @@ export function renderPrimaryChart(yearByYear, options = {}) {
       type: 'line',
       data: { labels, datasets },
       plugins: [milestonePlugin],
-      options: buildCommonOptions(theme, {
-        stackedY: true,
-        onClick,
-        footerTotal: true,
-      }),
+      options: buildCommonOptions(theme, { stackedY: true, onClick, footerTotal: true }),
     });
     return;
   }
@@ -250,28 +231,28 @@ export function renderPrimaryChart(yearByYear, options = {}) {
   if (mode === 'income') {
     const datasets = [
       {
-        label: 'Employment',
+        label: t('dsEmployment'),
         data: yearByYear.map(d => scaleVal(d.person1Employment + d.person2Employment, d, useReal)),
         backgroundColor: '#3b82f6',
         borderRadius: 2,
         stack: 'inc',
       },
       {
-        label: 'CPP',
+        label: t('dsCPP'),
         data: yearByYear.map(d => scaleVal(d.person1CPP + d.person2CPP, d, useReal)),
         backgroundColor: '#06b6d4',
         borderRadius: 2,
         stack: 'inc',
       },
       {
-        label: 'OAS',
+        label: t('dsOAS'),
         data: yearByYear.map(d => scaleVal(d.person1OAS + d.person2OAS, d, useReal)),
         backgroundColor: '#14b8a6',
         borderRadius: 2,
         stack: 'inc',
       },
       {
-        label: 'RRSP / RRIF',
+        label: t('dsRRSP'),
         data: yearByYear.map(d => scaleVal(
           d.person1RRSPWithdrawal + d.person1RRIFWithdrawal + d.person2RRSPWithdrawal + d.person2RRIFWithdrawal, d, useReal
         )),
@@ -280,14 +261,14 @@ export function renderPrimaryChart(yearByYear, options = {}) {
         stack: 'inc',
       },
       {
-        label: 'Non-Registered',
+        label: t('dsNonReg'),
         data: yearByYear.map(d => scaleVal(d.person1NonRegWithdrawal + d.person2NonRegWithdrawal, d, useReal)),
         backgroundColor: '#f59e0b',
         borderRadius: 2,
         stack: 'inc',
       },
       {
-        label: 'TFSA (Tax-Free)',
+        label: t('dsTFSA'),
         data: yearByYear.map(d => scaleVal(d.person1TFSAWithdrawal + d.person2TFSAWithdrawal, d, useReal)),
         backgroundColor: '#10b981',
         borderRadius: 2,
@@ -297,7 +278,7 @@ export function renderPrimaryChart(yearByYear, options = {}) {
 
     if (yearByYear.some(d => d.rentalNetIncome !== 0)) {
       datasets.push({
-        label: 'Rental Net',
+        label: t('dsRental'),
         data: yearByYear.map(d => scaleVal(d.rentalNetIncome, d, useReal)),
         backgroundColor: '#ec4899',
         borderRadius: 2,
@@ -306,7 +287,7 @@ export function renderPrimaryChart(yearByYear, options = {}) {
     }
     if (yearByYear.some(d => d.otherIncome > 0)) {
       datasets.push({
-        label: 'Other / Pension',
+        label: t('dsOther'),
         data: yearByYear.map(d => scaleVal(d.otherIncome, d, useReal)),
         backgroundColor: '#8b5cf6',
         borderRadius: 2,
@@ -314,10 +295,9 @@ export function renderPrimaryChart(yearByYear, options = {}) {
       });
     }
 
-    // Target Spending Overlay Line
     datasets.push({
       type: 'line',
-      label: 'Target Spending (After-Tax)',
+      label: t('dsTargetSpend'),
       data: yearByYear.map(d => d.anyRetired ? scaleVal(d.targetSpending, d, useReal) : null),
       borderColor: '#e11d48',
       borderDash: [6, 4],
@@ -332,12 +312,7 @@ export function renderPrimaryChart(yearByYear, options = {}) {
       type: 'bar',
       data: { labels, datasets },
       plugins: [milestonePlugin],
-      options: buildCommonOptions(theme, {
-        stackedX: true,
-        stackedY: true,
-        onClick,
-        footerTotal: false,
-      }),
+      options: buildCommonOptions(theme, { stackedX: true, stackedY: true, onClick }),
     });
     return;
   }
@@ -345,7 +320,7 @@ export function renderPrimaryChart(yearByYear, options = {}) {
   // mode === 'taxes'
   const datasets = [
     {
-      label: 'Income & Payroll Tax',
+      label: t('dsIncomeTax'),
       data: yearByYear.map(d => scaleVal(d.householdTax - (d.person1OASClawback + d.person2OASClawback), d, useReal)),
       backgroundColor: 'rgba(239, 68, 68, 0.72)',
       borderRadius: 3,
@@ -353,7 +328,7 @@ export function renderPrimaryChart(yearByYear, options = {}) {
       yAxisID: 'y',
     },
     {
-      label: 'OAS Clawback (15%)',
+      label: t('dsOASClawback'),
       data: yearByYear.map(d => scaleVal(d.person1OASClawback + d.person2OASClawback, d, useReal)),
       backgroundColor: '#be123c',
       borderRadius: 3,
@@ -362,7 +337,7 @@ export function renderPrimaryChart(yearByYear, options = {}) {
     },
     {
       type: 'line',
-      label: 'Effective Tax Rate (%)',
+      label: t('dsEffRate'),
       data: yearByYear.map(d => d.householdPreTaxIncome > 0 ? Math.round((d.householdTax / d.householdPreTaxIncome) * 1000) / 10 : 0),
       borderColor: '#2563eb',
       borderWidth: 2.2,
@@ -417,6 +392,7 @@ export function renderPrimaryChart(yearByYear, options = {}) {
             label: (ctx) => ctx.dataset.yAxisID === 'y1'
               ? `${ctx.dataset.label}: ${ctx.parsed.y}%`
               : `${ctx.dataset.label}: $${(ctx.parsed.y || 0).toLocaleString()}`,
+            footer: () => t('ttClickAudit'),
           },
         },
       },
@@ -424,10 +400,6 @@ export function renderPrimaryChart(yearByYear, options = {}) {
   });
 }
 
-/**
- * Secondary Chart: Net Spendable Cash Flow vs Target Spending (Retirement Years)
- * Fixes the v1 bug by plotting TRUE netSpendable (excluding reinvested meltdown proceeds).
- */
 export function renderCashFlowChart(yearByYear, options = {}) {
   const { useReal = true, onSelectYear = null } = options;
   const canvas = document.getElementById('chart-cashflow');
@@ -446,7 +418,7 @@ export function renderCashFlowChart(yearByYear, options = {}) {
       labels,
       datasets: [
         {
-          label: 'Net Spendable Cash',
+          label: t('dsNetSpendable'),
           data: rows.map(d => scaleVal(d.netSpendable, d, useReal)),
           borderColor: '#10b981',
           backgroundColor: 'rgba(16, 185, 129, 0.12)',
@@ -457,7 +429,7 @@ export function renderCashFlowChart(yearByYear, options = {}) {
           pointHoverRadius: 5,
         },
         {
-          label: 'Target Spending',
+          label: t('dsTargetLine'),
           data: rows.map(d => scaleVal(d.targetSpending, d, useReal)),
           borderColor: '#e11d48',
           borderDash: [6, 4],
@@ -517,9 +489,9 @@ function buildCommonOptions(theme, { stackedX = false, stackedY = false, onClick
             ? (items) => {
                 const nwItems = items.filter(i => i.dataset.stack === 'nw');
                 const sum = nwItems.reduce((s, i) => s + (i.parsed.y || 0), 0);
-                return `Total Net Worth: $${sum.toLocaleString()}  (Click to inspect)`;
+                return t('ttTotalNW', { val: `$${sum.toLocaleString()}` });
               }
-            : () => 'Click bar/point to open Year Audit',
+            : () => t('ttClickAudit'),
         },
       },
     },
