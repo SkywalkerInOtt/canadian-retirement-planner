@@ -212,9 +212,11 @@ export const TRANSLATIONS = {
     // What-If Bar
     whatIfTitle: 'What-If Lab',
     wiRetireAge: 'P1 Retire:',
+    wiP2RetireAge: 'P2 Retire:',
     wiSpending: 'Spending:',
     wiMeltdown: 'Meltdown:',
     wiP1CPP: 'P1 CPP:',
+    wiP2CPP: 'P2 CPP:',
     wiMeltOff: 'Off',
     wiMeltLowest: 'Lowest Bracket',
     wiMeltOAS: 'OAS Line ($95k)',
@@ -542,9 +544,11 @@ export const TRANSLATIONS = {
     // What-If Bar
     whatIfTitle: '情景快调',
     wiRetireAge: '成员1退休:',
+    wiP2RetireAge: '成员2退休:',
     wiSpending: '年支出:',
     wiMeltdown: 'Meltdown 策略:',
     wiP1CPP: '成员1 CPP:',
+    wiP2CPP: '成员2 CPP:',
     wiMeltOff: '关闭',
     wiMeltLowest: '最低组合税阶',
     wiMeltOAS: 'OAS 扣回线 ($95k)',

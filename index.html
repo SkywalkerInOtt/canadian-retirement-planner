@@ -12,7 +12,7 @@
 
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍁</text></svg>" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
-  <link rel="stylesheet" href="css/styles.css?v=2.3" />
+  <link rel="stylesheet" href="css/styles.css?v=2.4" />
 </head>
 <body>
   <div id="toast-container"></div>
@@ -408,9 +408,14 @@
       <div class="whatif-bar">
         <span style="font-size:0.74rem; font-weight:700; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.04em;" data-i18n="whatIfTitle">What-If Lab</span>
         <div class="whatif-item">
-          <span data-i18n="wiRetireAge">Retire Age:</span>
+          <span data-i18n="wiRetireAge">P1 Retire:</span>
           <input type="range" id="quick-retire-age" min="40" max="75" value="65" />
           <strong id="quick-retire-age-val" class="mono">65</strong>
+        </div>
+        <div class="whatif-item" id="quick-p2-retire-wrap">
+          <span data-i18n="wiP2RetireAge">P2 Retire:</span>
+          <input type="range" id="quick-p2-retire-age" min="40" max="75" value="65" />
+          <strong id="quick-p2-retire-age-val" class="mono">65</strong>
         </div>
         <div class="whatif-item">
           <span data-i18n="wiSpending">Spending:</span>
@@ -431,6 +436,11 @@
           <span data-i18n="wiP1CPP">P1 CPP:</span>
           <input type="range" id="quick-cpp-age" min="60" max="70" value="65" />
           <strong id="quick-cpp-age-val" class="mono">65</strong>
+        </div>
+        <div class="whatif-item" id="quick-p2-cpp-wrap">
+          <span data-i18n="wiP2CPP">P2 CPP:</span>
+          <input type="range" id="quick-p2-cpp-age" min="60" max="70" value="65" />
+          <strong id="quick-p2-cpp-age-val" class="mono">65</strong>
         </div>
       </div>
 
@@ -540,6 +550,6 @@
     <div id="drawer-body" class="drawer-body"></div>
   </aside>
 
-  <script type="module" src="js/app.js?v=2.3"></script>
+  <script type="module" src="js/app.js?v=2.4"></script>
 </body>
 </html>
