@@ -13,7 +13,7 @@ import {
   saveDraftToLocalStorage,
   loadDraftFromLocalStorage,
   clearDraftFromLocalStorage,
-} from './dataManager.js?v=2.13';
+} from './dataManager.js?v=2.14';
 import {
   PROVINCE_LIST,
   PROVINCIAL_BRACKETS,
@@ -32,12 +32,12 @@ import {
   realToNominalPct,
   TAX_YEAR,
   DEFAULTS,
-} from './constants.js?v=2.13';
-import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.13';
-import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.13';
-import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.13';
-import { runProjection } from './retirementEngine.js?v=2.13';
-import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.13';
+} from './constants.js?v=2.14';
+import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.14';
+import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.14';
+import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.14';
+import { runProjection } from './retirementEngine.js?v=2.14';
+import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.14';
 
 // ─── Application State ────────────────────────────────────────────────────────
 let planData = null;
@@ -1269,7 +1269,7 @@ function renderTable() {
   if (view === 'overall') {
     thead.innerHTML = `<tr>
       <th>${t('thYear')}</th><th>${t('thAge')}</th><th>${t('thSalary')}</th><th>${t('thCPPOAS')}</th><th>${t('thOtherRent')}</th>
-      <th>${t('thRRSP')}</th><th>${t('thTFSANonReg')}</th><th>${t('thMeltdownNet')}</th>
+      <th>${t('thRRSP')}</th><th>${t('thNonRegWD')}</th><th>${t('thTFSAWD')}</th><th>${t('thMeltdownNet')}</th>
       <th>${t('thTotalTax')}</th><th>${t('thOASClawback')}</th><th>${t('thSpendable')}</th><th>${t('thTarget')}</th><th>${t('thEndNW')}</th>
       <th class="col-notes">${t('thNotes')}</th>
     </tr>`;
@@ -1279,7 +1279,8 @@ function renderTable() {
       const gov = sc(r.person1CPP + r.person2CPP + r.person1OAS + r.person2OAS, r);
       const oth = sc(r.rentalNetIncome + r.otherIncome, r);
       const rrsp = sc(r.person1RRSPWithdrawal + r.person1RRIFWithdrawal + r.person2RRSPWithdrawal + r.person2RRIFWithdrawal, r);
-      const taxFreeNonReg = sc(r.person1TFSAWithdrawal + r.person2TFSAWithdrawal + r.person1NonRegWithdrawal + r.person2NonRegWithdrawal, r);
+      const nrW = sc(r.person1NonRegWithdrawal + r.person2NonRegWithdrawal, r);
+      const tfsaW = sc(r.person1TFSAWithdrawal + r.person2TFSAWithdrawal, r);
       const meltNet = sc(r.meltdownToTFSA + r.meltdownToNonReg, r);
       const claw = sc(r.person1OASClawback + r.person2OASClawback, r);
       const tax = sc(r.householdTax - (r.person1OASClawback + r.person2OASClawback), r);
@@ -1325,7 +1326,8 @@ function renderTable() {
         <td class="num">${gov ? formatCurrency(gov) : '–'}</td>
         <td class="num">${oth ? formatCurrency(oth) : '–'}</td>
         <td class="num">${rrsp ? formatCurrency(rrsp) : '–'}</td>
-        <td class="num">${taxFreeNonReg ? formatCurrency(taxFreeNonReg) : '–'}</td>
+        <td class="num">${nrW ? formatCurrency(nrW) : '–'}</td>
+        <td class="num" style="${tfsaW ? 'color:var(--success);font-weight:600;' : ''}">${tfsaW ? formatCurrency(tfsaW) : '–'}</td>
         <td class="num" style="${meltNet ? 'color:var(--success);font-weight:600;' : ''}">${meltNet ? formatCurrency(meltNet) : '–'}</td>
         <td class="num" style="color:var(--danger);">${formatCurrency(tax)}</td>
         <td class="num">${claw > 0 ? `<span class="pill pill-bad">${formatCurrency(claw)}</span>` : '–'}</td>
@@ -1339,7 +1341,7 @@ function renderTable() {
     const isP1 = view === 'p1';
     thead.innerHTML = `<tr>
       <th>${t('thYear')}</th><th>${t('thAge')}</th><th>${t('thSalary')}</th><th>CPP</th><th>OAS</th>
-      <th>${t('thRRSPWD')}</th><th>${t('thTFSAWD')}</th><th>${t('thNonRegWD')}</th>
+      <th>${t('thRRSPWD')}</th><th>${t('thNonRegWD')}</th><th>${t('thTFSAWD')}</th>
       <th>${t('thTax')}</th><th>${t('thOASClawback')}</th><th>${t('thMargRate')}</th><th>${t('thEndRRSP')}</th><th>${t('thEndNonReg')}</th><th>${t('thEndTFSA')}</th>
       <th class="col-notes">${t('thNotes')}</th>
     </tr>`;
@@ -1383,8 +1385,8 @@ function renderTable() {
         <td class="num">${cpp ? formatCurrency(cpp) : '–'}</td>
         <td class="num">${oas ? formatCurrency(oas) : '–'}</td>
         <td class="num">${rrspW ? formatCurrency(rrspW) : '–'}</td>
-        <td class="num">${tfsaW ? formatCurrency(tfsaW) : '–'}</td>
         <td class="num">${nrW ? formatCurrency(nrW) : '–'}</td>
+        <td class="num" style="${tfsaW ? 'color:var(--success);font-weight:600;' : ''}">${tfsaW ? formatCurrency(tfsaW) : '–'}</td>
         <td class="num" style="color:var(--danger);">${formatCurrency(tax)}</td>
         <td class="num">${claw > 0 ? `<span class="pill pill-bad">${formatCurrency(claw)}</span>` : '–'}</td>
         <td class="num mono">${(mRate * 100).toFixed(1)}%</td>
