@@ -13,7 +13,7 @@ import {
   saveDraftToLocalStorage,
   loadDraftFromLocalStorage,
   clearDraftFromLocalStorage,
-} from './dataManager.js?v=2.9';
+} from './dataManager.js?v=2.10';
 import {
   PROVINCE_LIST,
   PROVINCIAL_BRACKETS,
@@ -32,12 +32,12 @@ import {
   realToNominalPct,
   TAX_YEAR,
   DEFAULTS,
-} from './constants.js?v=2.9';
-import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.9';
-import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.9';
-import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.9';
-import { runProjection } from './retirementEngine.js?v=2.9';
-import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.9';
+} from './constants.js?v=2.10';
+import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.10';
+import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.10';
+import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.10';
+import { runProjection } from './retirementEngine.js?v=2.10';
+import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.10';
 
 // ─── Application State ────────────────────────────────────────────────────────
 let planData = null;
