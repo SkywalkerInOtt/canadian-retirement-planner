@@ -13,7 +13,7 @@ import {
   saveDraftToLocalStorage,
   loadDraftFromLocalStorage,
   clearDraftFromLocalStorage,
-} from './dataManager.js?v=2.7';
+} from './dataManager.js?v=2.8';
 import {
   PROVINCE_LIST,
   PROVINCIAL_BRACKETS,
@@ -27,14 +27,17 @@ import {
   TFSA_ANNUAL_LIMIT_2026,
   RRSP_LIMIT_2026,
   RRIF_MIN_WITHDRAWAL,
+  FP_CANADA_2026,
+  nominalToRealPct,
+  realToNominalPct,
   TAX_YEAR,
   DEFAULTS,
-} from './constants.js?v=2.7';
-import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.7';
-import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.7';
-import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.7';
-import { runProjection } from './retirementEngine.js?v=2.7';
-import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.7';
+} from './constants.js?v=2.8';
+import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.8';
+import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.8';
+import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.8';
+import { runProjection } from './retirementEngine.js?v=2.8';
+import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.8';
 
 // ─── Application State ────────────────────────────────────────────────────────
 let planData = null;
@@ -306,6 +309,29 @@ function bindSidebarEvents() {
   });
   bindSetting('settings-inflation', el => {
     planData.settings.inflationRate = Math.max(0, Math.min(12, Number(el.value) || 0));
+    updateReturnBadges();
+  });
+  document.getElementById('settings-return-mode')?.addEventListener('change', (e) => {
+    const newMode = e.target.value === 'real' ? 'real' : 'nominal';
+    const oldMode = planData.settings.returnMode || 'nominal';
+    if (newMode !== oldMode) {
+      const inf = planData.settings.inflationRate ?? 2;
+      const convert = (val) => {
+        const num = Number(val) || 0;
+        const res = newMode === 'real' ? nominalToRealPct(num, inf) : realToNominalPct(num, inf);
+        return Math.round(res * 10) / 10;
+      };
+      [planData.person1, planData.person2].forEach(p => {
+        if (!p) return;
+        p.rrspReturnRate = convert(p.rrspReturnRate ?? 6);
+        p.tfsaReturnRate = convert(p.tfsaReturnRate ?? 6);
+        p.nonRegReturnRate = convert(p.nonRegReturnRate ?? 5);
+      });
+      planData.settings.returnMode = newMode;
+      syncPersonInputsFromPlan();
+      updateReturnBadges();
+      scheduleRecompute();
+    }
   });
   bindSetting('settings-rent-increase', el => {
     planData.settings.rentIncreaseRate = Number(el.value) || 0;
@@ -365,13 +391,13 @@ function bindSidebarEvents() {
   bindPersonField('active-rrsp-balance', 'rrspBalance', v => Number(v) || 0, () => updateAssetSummary());
   bindPersonField('active-spousal-rrsp-balance', 'spousalRRSPBalance', v => Number(v) || 0, () => updateAssetSummary());
   bindPersonField('active-rrsp-contribution', 'rrspAnnualContribution');
-  bindPersonField('active-rrsp-return', 'rrspReturnRate');
+  bindPersonField('active-rrsp-return', 'rrspReturnRate', v => Number(v) || 0, () => updateReturnBadges());
   bindPersonField('active-use-spouse-age-rrif', 'useSpouseAgeForRRIF');
 
   bindPersonField('active-tfsa-balance', 'tfsaBalance', v => Number(v) || 0, () => updateAssetSummary());
   bindPersonField('active-tfsa-contribution', 'tfsaAnnualContribution');
   bindPersonField('active-tfsa-room', 'tfsaContributionRoom');
-  bindPersonField('active-tfsa-return', 'tfsaReturnRate');
+  bindPersonField('active-tfsa-return', 'tfsaReturnRate', v => Number(v) || 0, () => updateReturnBadges());
 
   bindPersonField('active-nonreg-balance', 'nonRegBalance', v => Number(v) || 0, () => {
     updateACBWarning();
@@ -379,7 +405,7 @@ function bindSidebarEvents() {
   });
   bindPersonField('active-nonreg-acb', 'nonRegACB', v => (v === '' ? 0 : Number(v)), () => updateACBWarning());
   bindPersonField('active-nonreg-contribution', 'nonRegAnnualContribution');
-  bindPersonField('active-nonreg-return', 'nonRegReturnRate');
+  bindPersonField('active-nonreg-return', 'nonRegReturnRate', v => Number(v) || 0, () => updateReturnBadges());
 
   const bindAlloc = (id, allocKey) => {
     const el = document.getElementById(id);
@@ -570,6 +596,7 @@ function syncAllInputsFromPlan() {
   setVal('settings-end-age', planData.settings.projectionEndAge || 95);
   setVal('settings-target-spending', planData.settings.targetRetirementSpending ?? 60000);
   setVal('settings-inflation', planData.settings.inflationRate ?? 2);
+  setVal('settings-return-mode', planData.settings.returnMode || 'nominal');
   setVal('settings-rent-increase', planData.settings.rentIncreaseRate ?? 2);
   setVal('settings-property-appreciation', planData.settings.propertyAppreciationRate ?? 3);
 
@@ -652,8 +679,36 @@ function syncPersonInputsFromPlan() {
 
   updateAgeBadge();
   updateACBWarning();
+  updateReturnBadges();
   updateBenefitPreviews();
   updateAssetSummary();
+}
+
+function updateReturnBadges() {
+  const mode = planData.settings.returnMode || 'nominal';
+  const inf = planData.settings.inflationRate ?? 2;
+  const p = getActivePersonObj();
+  setText('return-mode-help', mode === 'real' ? t('retHelpReal') : t('retHelpNominal'));
+
+  const renderOne = (badgeId, rateVal) => {
+    const el = document.getElementById(badgeId);
+    if (!el) return;
+    const r = Number(rateVal) || 0;
+    if (mode === 'nominal') {
+      const realVal = nominalToRealPct(r, inf);
+      const sign = realVal >= 0 ? '+' : '';
+      el.textContent = t('badgeRealPrefix', { val: `${sign}${realVal.toFixed(1)}` });
+      el.style.color = realVal < 0 ? 'var(--danger)' : (realVal <= 1.2 ? 'var(--warning)' : 'var(--success)');
+    } else {
+      const nomVal = realToNominalPct(r, inf);
+      el.textContent = t('badgeNomPrefix', { val: nomVal.toFixed(1) });
+      el.style.color = 'var(--primary)';
+    }
+  };
+
+  renderOne('badge-rrsp-return', p.rrspReturnRate ?? 6);
+  renderOne('badge-tfsa-return', p.tfsaReturnRate ?? 6);
+  renderOne('badge-nonreg-return', p.nonRegReturnRate ?? 5);
 }
 
 function updateHeaderToggles() {
@@ -1613,6 +1668,27 @@ function renderMethodology() {
           <tbody>${rrifRows}</tbody>
         </table>
         <p class="field-help">${t('methRulesBody')}</p>
+      </div>
+
+      <div class="card" style="grid-column: 1 / -1;">
+        <div class="card-header">
+          <div>
+            <div class="card-title">${t('methFPTitle')}</div>
+            <div class="card-subtitle">${t('methFPSub')}</div>
+          </div>
+        </div>
+        <table class="ref-table" style="margin-bottom:10px;">
+          <thead><tr><th>${t('methFPAssetCol')}</th><th class="num">${t('methFPNomCol')}</th><th class="num">${t('methFPRealCol')}</th></tr></thead>
+          <tbody>
+            <tr><td>${t('methFPInflation')}</td><td class="num mono"><strong>${FP_CANADA_2026.inflation.toFixed(1)}%</strong></td><td class="num mono">–</td></tr>
+            <tr><td>${t('methFPCash')}</td><td class="num mono">${FP_CANADA_2026.cash.toFixed(1)}%</td><td class="num mono">+${nominalToRealPct(FP_CANADA_2026.cash, FP_CANADA_2026.inflation).toFixed(1)}%</td></tr>
+            <tr><td>${t('methFPBonds')}</td><td class="num mono">${FP_CANADA_2026.fixedIncome.toFixed(1)}%</td><td class="num mono">+${nominalToRealPct(FP_CANADA_2026.fixedIncome, FP_CANADA_2026.inflation).toFixed(1)}%</td></tr>
+            <tr><td>${t('methFPCanEq')}</td><td class="num mono"><strong>${FP_CANADA_2026.canadianEquity.toFixed(1)}%</strong></td><td class="num mono">+${nominalToRealPct(FP_CANADA_2026.canadianEquity, FP_CANADA_2026.inflation).toFixed(1)}%</td></tr>
+            <tr><td>${t('methFPUSEq')}</td><td class="num mono"><strong>${FP_CANADA_2026.usEquity.toFixed(1)}%</strong></td><td class="num mono">+${nominalToRealPct(FP_CANADA_2026.usEquity, FP_CANADA_2026.inflation).toFixed(1)}%</td></tr>
+            <tr><td>${t('methFPIntlEq')}</td><td class="num mono"><strong>${FP_CANADA_2026.intlEquity.toFixed(1)}%</strong></td><td class="num mono">+${nominalToRealPct(FP_CANADA_2026.intlEquity, FP_CANADA_2026.inflation).toFixed(1)}%</td></tr>
+          </tbody>
+        </table>
+        <p class="field-help">${t('methFPFoot')}</p>
       </div>
     </div>
   `;

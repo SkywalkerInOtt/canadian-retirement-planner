@@ -66,6 +66,11 @@ export function runProjection(planData) {
 
   const province = settings.province || DEFAULTS.province;
   const inflationRate = (settings.inflationRate ?? DEFAULTS.inflationRate * 100) / 100;
+  const returnMode = settings.returnMode || 'nominal'; // 'nominal' | 'real'
+  const toNominalReturn = (pct, defaultDecimal) => {
+    const raw = (pct ?? defaultDecimal * 100) / 100;
+    return returnMode === 'real' ? ((1 + raw) * (1 + inflationRate) - 1) : raw;
+  };
   const projectionEndAge = settings.projectionEndAge || DEFAULTS.projectionEndAge;
   const targetSpending = settings.targetRetirementSpending ?? DEFAULTS.targetRetirementSpending;
   const hasSpouse = Boolean((settings.hasSpouse ?? true) && person2 && person2.dateOfBirth);
@@ -195,13 +200,13 @@ export function runProjection(planData) {
     const p2ReceivingOAS = p2Benefits.oas > 0;
     const oasThresholdNominal = OAS.clawbackThreshold * inflationFactor;
 
-    const p1ReturnRRSP = (person1.rrspReturnRate ?? DEFAULTS.nominalReturnRRSP * 100) / 100;
-    const p1ReturnTFSA = (person1.tfsaReturnRate ?? DEFAULTS.nominalReturnTFSA * 100) / 100;
-    const p1ReturnNonReg = (person1.nonRegReturnRate ?? DEFAULTS.nominalReturnNonReg * 100) / 100;
+    const p1ReturnRRSP = toNominalReturn(person1.rrspReturnRate, DEFAULTS.nominalReturnRRSP);
+    const p1ReturnTFSA = toNominalReturn(person1.tfsaReturnRate, DEFAULTS.nominalReturnTFSA);
+    const p1ReturnNonReg = toNominalReturn(person1.nonRegReturnRate, DEFAULTS.nominalReturnNonReg);
 
-    const p2ReturnRRSP = (person2.rrspReturnRate ?? DEFAULTS.nominalReturnRRSP * 100) / 100;
-    const p2ReturnTFSA = (person2.tfsaReturnRate ?? DEFAULTS.nominalReturnTFSA * 100) / 100;
-    const p2ReturnNonReg = (person2.nonRegReturnRate ?? DEFAULTS.nominalReturnNonReg * 100) / 100;
+    const p2ReturnRRSP = toNominalReturn(person2.rrspReturnRate, DEFAULTS.nominalReturnRRSP);
+    const p2ReturnTFSA = toNominalReturn(person2.tfsaReturnRate, DEFAULTS.nominalReturnTFSA);
+    const p2ReturnNonReg = toNominalReturn(person2.nonRegReturnRate, DEFAULTS.nominalReturnNonReg);
 
     // ── Pre-retirement Planned Contributions ──────────────────────────────────
     // In a staggered retirement year (one spouse retired, one still working), if fixed
@@ -492,8 +497,9 @@ export function runProjection(planData) {
       netSpendable = householdAfterTax - totalMeltdownReinvested - totalWorkingSaved;
       surplus = anyRetired ? (netSpendable - targetSpendingNominal) : 0;
 
-      // Convergence check
-      if (!anyRetired || Math.abs(surplus) <= 25) {
+      // Convergence check (inflation-scaled $25 real tolerance)
+      const solverTol = 25 * inflationFactor;
+      if (!anyRetired || Math.abs(surplus) <= solverTol) {
         break;
       }
 
@@ -503,11 +509,11 @@ export function runProjection(planData) {
       const totalWithdrawn = p1Withdrawals.rrif + p1Withdrawals.rrsp + p1Withdrawals.tfsa + p1Withdrawals.nonReg
         + p2Withdrawals.rrif + p2Withdrawals.rrsp + p2Withdrawals.tfsa + p2Withdrawals.nonReg;
 
-      if (surplus < -25 && totalWithdrawn >= totalAvailAssets - 1) {
+      if (surplus < -solverTol && totalWithdrawn >= totalAvailAssets - 1) {
         break; // Portfolio depleted
       }
 
-      if (surplus > 25) {
+      if (surplus > solverTol) {
         if (requestedShortfall <= 0) break; // Mandatory fixed income + RRIF min naturally exceeds spending
         requestedShortfall = Math.max(0, requestedShortfall - surplus);
       } else {
@@ -598,7 +604,7 @@ export function runProjection(planData) {
 
     // ── Reinvest True Mandatory Retirement Surplus (TFSA first if room, then Non-Reg) ──
     let surplusToTFSA = 0, surplusToNonReg = 0;
-    if (anyRetired && surplus > 25) {
+    if (anyRetired && surplus > 25 * inflationFactor) {
       let remSurplus = surplus;
       // Fill any leftover TFSA room first
       if (state.p1.tfsaRoom > 0 && remSurplus > 0) {
@@ -795,7 +801,12 @@ export function runProjection(planData) {
   const fullRetYears = yearByYear.filter(y => y.bothRetired);
   const retirementYears = fullRetYears.length > 0 ? fullRetYears : yearByYear.filter(y => y.anyRetired);
   const retirementYear = retirementYears[0] || null;
-  const depletionYear = yearByYear.find(y => y.anyRetired && y.totalInvestments <= 10 && y.surplus < -100);
+  // True depletion: any retired year where actual spendable fell short of target spending
+  // by > $500 (in today's real dollars) due to exhausted portfolio (avoids missing depletion
+  // caused by tiny residual mid-year growth tails).
+  const depletionYear = yearByYear.find(y =>
+    y.anyRetired && (y.surplus / (y.inflationFactor || 1)) < -500
+  );
 
   const avgNetSpendableNominal = retirementYears.length > 0
     ? retirementYears.reduce((s, y) => s + y.netSpendable, 0) / retirementYears.length

@@ -362,6 +362,27 @@ export const AGE_CREDIT = {
   minimumAge: 65,
 };
 
+// ─── FP Canada 2026 Projection Assumption Guidelines (Before Fees) ───────────
+export const FP_CANADA_2026 = {
+  inflation: 2.1,
+  cash: 2.4,
+  fixedIncome: 3.2,
+  canadianEquity: 6.3,
+  usEquity: 6.4,
+  intlEquity: 6.6,
+  emergingEquity: 7.5,
+  ympeGrowth: 3.1,
+};
+
+/** Exact Fisher Equation helpers */
+export function nominalToRealPct(nominalPct, inflationPct) {
+  return (((1 + nominalPct / 100) / (1 + inflationPct / 100)) - 1) * 100;
+}
+
+export function realToNominalPct(realPct, inflationPct) {
+  return (((1 + realPct / 100) * (1 + inflationPct / 100)) - 1) * 100;
+}
+
 // ─── Default Assumptions ──────────────────────────────────────────────────────
 export const DEFAULTS = {
   inflationRate: 0.02,

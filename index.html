@@ -12,7 +12,7 @@
 
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍁</text></svg>" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
-  <link rel="stylesheet" href="css/styles.css?v=2.7" />
+  <link rel="stylesheet" href="css/styles.css?v=2.8" />
 </head>
 <body>
   <div id="toast-container"></div>
@@ -98,13 +98,20 @@
             <input type="number" id="settings-target-spending" value="60000" min="0" step="2000" />
           </div>
 
-          <div class="field">
-            <label for="settings-inflation">
-              <span data-i18n="inflationLabel">Expected Inflation Rate (%)</span>
-              <span class="field-help" data-i18n="inflationHelp">Indexes brackets, CPP/OAS &amp; spending</span>
-            </label>
-            <input type="number" id="settings-inflation" value="2" min="0" max="8" step="0.25" />
+          <div class="field-row">
+            <div class="field">
+              <label for="settings-inflation" data-i18n="inflationLabel">Expected Inflation (%)</label>
+              <input type="number" id="settings-inflation" value="2" min="0" max="8" step="0.25" />
+            </div>
+            <div class="field">
+              <label for="settings-return-mode" data-i18n="returnModeLabel">Return Input Mode</label>
+              <select id="settings-return-mode">
+                <option value="nominal" data-i18n="retModeNominal">Nominal (Fixed %)</option>
+                <option value="real" data-i18n="retModeReal">Real (Inflation + %)</option>
+              </select>
+            </div>
           </div>
+          <p class="field-help" id="return-mode-help" style="margin-top:-4px; margin-bottom:10px;"></p>
 
           <!-- Active Person Demographics -->
           <div class="field-subhead" id="demo-person-heading">Person 1 Profile</div>
@@ -169,8 +176,11 @@
               <input type="number" id="active-rrsp-contribution" value="0" min="0" step="1000" />
             </div>
             <div class="field">
-              <label for="active-rrsp-return" data-i18n="returnRate">Return (% / yr)</label>
-              <input type="number" id="active-rrsp-return" value="6" min="0" max="15" step="0.5" />
+              <label for="active-rrsp-return">
+                <span data-i18n="returnRate">Return (% / yr)</span>
+                <span id="badge-rrsp-return" class="label-hint mono"></span>
+              </label>
+              <input type="number" id="active-rrsp-return" value="6" min="-2" max="15" step="0.1" />
             </div>
           </div>
           <label class="check-row" id="rrif-spouse-age-wrap">
@@ -195,8 +205,11 @@
               <input type="number" id="active-tfsa-room" value="7000" min="0" step="500" />
             </div>
             <div class="field">
-              <label for="active-tfsa-return" data-i18n="returnRate">Return (% / yr)</label>
-              <input type="number" id="active-tfsa-return" value="6" min="0" max="15" step="0.5" />
+              <label for="active-tfsa-return">
+                <span data-i18n="returnRate">Return (% / yr)</span>
+                <span id="badge-tfsa-return" class="label-hint mono"></span>
+              </label>
+              <input type="number" id="active-tfsa-return" value="6" min="-2" max="15" step="0.1" />
             </div>
           </div>
 
@@ -221,8 +234,11 @@
               <input type="number" id="active-nonreg-contribution" value="0" min="0" step="1000" />
             </div>
             <div class="field">
-              <label for="active-nonreg-return" data-i18n="returnRate">Return (% / yr)</label>
-              <input type="number" id="active-nonreg-return" value="5" min="0" max="15" step="0.5" />
+              <label for="active-nonreg-return">
+                <span data-i18n="returnRate">Return (% / yr)</span>
+                <span id="badge-nonreg-return" class="label-hint mono"></span>
+              </label>
+              <input type="number" id="active-nonreg-return" value="5" min="-2" max="15" step="0.1" />
             </div>
           </div>
 
@@ -550,6 +566,6 @@
     <div id="drawer-body" class="drawer-body"></div>
   </aside>
 
-  <script type="module" src="js/app.js?v=2.7"></script>
+  <script type="module" src="js/app.js?v=2.8"></script>
 </body>
 </html>

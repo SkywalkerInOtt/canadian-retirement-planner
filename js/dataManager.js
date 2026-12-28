@@ -13,6 +13,7 @@ export function getEmptyPlan() {
     settings: {
       province: DEFAULTS.province,
       inflationRate: DEFAULTS.inflationRate * 100,
+      returnMode: 'nominal', // 'nominal' | 'real' (Fisher equation conversion)
       projectionEndAge: DEFAULTS.projectionEndAge,
       targetRetirementSpending: DEFAULTS.targetRetirementSpending,
       rentIncreaseRate: DEFAULTS.rentIncreaseRate * 100,
@@ -105,6 +106,7 @@ export function getSampleCouplePlan() {
     settings: {
       province: 'ON',
       inflationRate: 2,
+      returnMode: 'nominal',
       projectionEndAge: 95,
       targetRetirementSpending: 95000,
       rentIncreaseRate: 2,
