@@ -2,7 +2,7 @@
  * Charts Module — Interactive Bilingual Chart.js Visualizations (v2)
  */
 
-import { t } from './i18n.js?v=2.14';
+import { t } from './i18n.js?v=2.15';
 
 let charts = {};
 
@@ -25,6 +25,11 @@ function getThemeColors() {
 function scaleVal(val, row, useReal) {
   if (!val) return 0;
   return useReal ? Math.round(val / (row.inflationFactor || 1)) : Math.round(val);
+}
+
+function scaleStock(val, row, useReal) {
+  if (!val) return 0;
+  return useReal ? Math.round(val / (row.endInflationFactor || row.inflationFactor || 1)) : Math.round(val);
 }
 
 function formatAxisDollar(v) {
@@ -131,8 +136,9 @@ function extractMilestones(yearByYear, planData) {
     milestones.push({ index: oasIdx, label: t('msOAS', { age: p1OasAge }) });
   }
 
-  const rrifIdx = findAgeIdx(72);
-  if (rrifIdx >= 0) milestones.push({ index: rrifIdx, label: t('msRRIF') });
+  const rrifIdx = yearByYear.findIndex(y => y.person1CalendarAge === 72);
+  const rrifFallback = rrifIdx >= 0 ? rrifIdx : findAgeIdx(72);
+  if (rrifFallback >= 0) milestones.push({ index: rrifFallback, label: t('msRRIF') });
 
   return milestones;
 }
@@ -168,7 +174,7 @@ export function renderPrimaryChart(yearByYear, options = {}) {
     const datasets = [
       {
         label: t('dsRRSP'),
-        data: yearByYear.map(d => scaleVal(d.person1RRSP + d.person1RRIF + d.person2RRSP + d.person2RRIF, d, useReal)),
+        data: yearByYear.map(d => scaleStock(d.person1RRSP + d.person1RRIF + d.person2RRSP + d.person2RRIF, d, useReal)),
         backgroundColor: 'rgba(99, 102, 241, 0.28)',
         borderColor: '#6366f1',
         borderWidth: 2,
@@ -180,7 +186,7 @@ export function renderPrimaryChart(yearByYear, options = {}) {
       },
       {
         label: t('dsTFSA'),
-        data: yearByYear.map(d => scaleVal(d.person1TFSA + d.person2TFSA, d, useReal)),
+        data: yearByYear.map(d => scaleStock(d.person1TFSA + d.person2TFSA, d, useReal)),
         backgroundColor: 'rgba(16, 185, 129, 0.30)',
         borderColor: '#10b981',
         borderWidth: 2,
@@ -192,7 +198,7 @@ export function renderPrimaryChart(yearByYear, options = {}) {
       },
       {
         label: t('dsNonReg'),
-        data: yearByYear.map(d => scaleVal(d.person1NonReg + d.person2NonReg, d, useReal)),
+        data: yearByYear.map(d => scaleStock(d.person1NonReg + d.person2NonReg, d, useReal)),
         backgroundColor: 'rgba(245, 158, 11, 0.28)',
         borderColor: '#f59e0b',
         borderWidth: 2,
@@ -207,7 +213,7 @@ export function renderPrimaryChart(yearByYear, options = {}) {
     if (yearByYear.some(d => d.propertyEquity > 0)) {
       datasets.push({
         label: t('dsProperty'),
-        data: yearByYear.map(d => scaleVal(d.propertyEquity, d, useReal)),
+        data: yearByYear.map(d => scaleStock(d.propertyEquity, d, useReal)),
         backgroundColor: 'rgba(236, 72, 153, 0.24)',
         borderColor: '#ec4899',
         borderWidth: 2,
@@ -225,7 +231,7 @@ export function renderPrimaryChart(yearByYear, options = {}) {
         label: t('dsBaseline'),
         data: yearByYear.map(d => {
           const b = baseByYear.get(d.year);
-          return b ? scaleVal(b.totalNetWorth, b, useReal) : null;
+          return b ? scaleStock(b.totalNetWorth, b, useReal) : null;
         }),
         borderColor: '#64748b',
         borderDash: [6, 4],
@@ -357,7 +363,7 @@ export function renderPrimaryChart(yearByYear, options = {}) {
     {
       type: 'line',
       label: t('dsEffRate'),
-      data: yearByYear.map(d => d.householdPreTaxIncome > 0 ? Math.round((d.householdTax / d.householdPreTaxIncome) * 1000) / 10 : 0),
+      data: yearByYear.map(d => Math.round((d.householdEffectiveRate ?? (d.householdPreTaxIncome > 0 ? d.householdTax / d.householdPreTaxIncome : 0)) * 1000) / 10),
       borderColor: '#2563eb',
       borderWidth: 2.2,
       tension: 0.25,
@@ -426,8 +432,7 @@ export function renderCashFlowChart(yearByYear, options = {}) {
 
   if (charts.cashflow) charts.cashflow.destroy();
 
-  const fullRet = yearByYear.filter(d => d.bothRetired);
-  const retYears = fullRet.length > 0 ? fullRet : yearByYear.filter(d => d.anyRetired);
+  const retYears = yearByYear.filter(d => d.anyRetired);
   const rows = retYears.length > 0 ? retYears : yearByYear;
   const theme = getThemeColors();
   const labels = rows.map(d => `${d.year} (${d.person1Age})`);

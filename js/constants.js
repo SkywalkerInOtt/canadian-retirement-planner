@@ -18,6 +18,9 @@ export const FEDERAL_BRACKETS = [
 // Non-refundable federal tax credit rate equals the lowest federal tax bracket (14% in 2026)
 export const FEDERAL_CREDIT_RATE = 0.14;
 
+// Federal Canada Employment Amount (Line 31260 — 2026, indexed to CPI)
+export const CANADA_EMPLOYMENT_AMOUNT_2026 = 1501;
+
 // Federal Basic Personal Amount (2026) — phases down between 4th & 5th brackets
 export const FEDERAL_BPA = 16452;
 export const FEDERAL_BPA_CONFIG = {
@@ -31,25 +34,25 @@ export const FEDERAL_BPA_CONFIG = {
 export const PROVINCIAL_BRACKETS = {
   AB: {
     name: "Alberta",
-    bpa: 22323,
-    ageCredit: { amount: 6221, threshold: 46308, clawbackRate: 0.15 },
-    pensionCredit: { amount: 1682 },
+    bpa: 22769, // 2026 official (2.0% indexed)
+    ageCredit: { amount: 6345, threshold: 47234, clawbackRate: 0.15 },
+    pensionCredit: { amount: 1753, indexed: true },
     brackets: [
-      { min: 0,      max: 60000,    rate: 0.08 },
-      { min: 60000,  max: 151234,   rate: 0.10 },
-      { min: 151234, max: 181481,   rate: 0.12 },
-      { min: 181481, max: 241974,   rate: 0.13 },
-      { min: 241974, max: 362961,   rate: 0.14 },
-      { min: 362961, max: Infinity, rate: 0.15 },
+      { min: 0,      max: 61200,    rate: 0.08 },
+      { min: 61200,  max: 154259,   rate: 0.10 },
+      { min: 154259, max: 185111,   rate: 0.12 },
+      { min: 185111, max: 246813,   rate: 0.13 },
+      { min: 246813, max: 370220,   rate: 0.14 },
+      { min: 370220, max: Infinity, rate: 0.15 },
     ],
   },
   BC: {
     name: "British Columbia",
-    bpa: 13200,
-    ageCredit: { amount: 5920, threshold: 44010, clawbackRate: 0.15 },
-    pensionCredit: { amount: 1000 },
+    bpa: 13216, // 2026 official (BC Budget 2026)
+    ageCredit: { amount: 5927, threshold: 44119, clawbackRate: 0.15 },
+    pensionCredit: { amount: 1000, indexed: false },
     brackets: [
-      { min: 0,      max: 50363,    rate: 0.0506 },
+      { min: 0,      max: 50363,    rate: 0.056  }, // BC Budget 2026: 5.06% -> 5.60%
       { min: 50363,  max: 100728,   rate: 0.077  },
       { min: 100728, max: 115648,   rate: 0.105  },
       { min: 115648, max: 140430,   rate: 0.1229 },
@@ -101,7 +104,7 @@ export const PROVINCIAL_BRACKETS = {
     name: "Nova Scotia",
     bpa: 11932,
     ageCredit: { amount: 5734, threshold: 30828, clawbackRate: 0.15 },
-    pensionCredit: { amount: 1173 },
+    pensionCredit: { amount: 1173, indexed: true },
     brackets: [
       { min: 0,      max: 30995,    rate: 0.0879 },
       { min: 30995,  max: 61991,    rate: 0.1495 },
@@ -138,13 +141,13 @@ export const PROVINCIAL_BRACKETS = {
     name: "Ontario",
     bpa: 12989, // 2026 official Ontario BPA
     ageCredit: { amount: 6342, threshold: 47210, clawbackRate: 0.15 }, // 2026 ON428
-    pensionCredit: { amount: 1796 }, // 2026 ON428
+    pensionCredit: { amount: 1796, indexed: true }, // 2026 ON428
     brackets: [
       { min: 0,      max: 53891,    rate: 0.0505 },
       { min: 53891,  max: 107785,   rate: 0.0915 },
-      { min: 107785, max: 150000,   rate: 0.1116 },
-      { min: 150000, max: 220000,   rate: 0.1216 },
-      { min: 220000, max: Infinity, rate: 0.1316 },
+      { min: 107785, max: 150000,   rate: 0.1116, maxIndexed: false }, // $150k & $220k not indexed in ON
+      { min: 150000, max: 220000,   rate: 0.1216, minIndexed: false, maxIndexed: false },
+      { min: 220000, max: Infinity, rate: 0.1316, minIndexed: false },
     ],
     // 2026 Ontario Surtax thresholds
     surtax: {
@@ -163,16 +166,17 @@ export const PROVINCIAL_BRACKETS = {
     brackets: [
       { min: 0,      max: 33328,    rate: 0.095  },
       { min: 33328,  max: 64656,    rate: 0.1347 },
-      { min: 64656,  max: 105000,   rate: 0.166  },
-      { min: 105000, max: 140000,   rate: 0.1762 },
-      { min: 140000, max: Infinity, rate: 0.19   },
+      { min: 64656,  max: 105000,   rate: 0.166,  maxIndexed: false },
+      { min: 105000, max: 140000,   rate: 0.1762, minIndexed: false, maxIndexed: false },
+      { min: 140000, max: Infinity, rate: 0.19,   minIndexed: false },
     ],
   },
   QC: {
     name: "Quebec",
     bpa: 18952,
-    ageCredit: { amount: 3906, threshold: 42090, clawbackRate: 0.1875 },
-    pensionCredit: { amount: 3470 },
+    // 2026 Revenu Québec Line 361 (2.05% indexed; combined Age + Retirement phased out by net family income)
+    ageCredit: { amount: 3986, threshold: 42955, clawbackRate: 0.1875 },
+    pensionCredit: { amount: 3541, indexed: true },
     brackets: [
       { min: 0,      max: 54345,    rate: 0.14   },
       { min: 54345,  max: 108680,   rate: 0.19   },
@@ -198,13 +202,13 @@ export const PROVINCIAL_BRACKETS = {
     bpa: 16452,
     ageCredit: { amount: 9208, threshold: 46432, clawbackRate: 0.15 },
     pensionCredit: { amount: 2000 },
+    hasEmploymentCredit: true,
     brackets: [
       { min: 0,      max: 58523,    rate: 0.064 },
       { min: 58523,  max: 117045,   rate: 0.09  },
       { min: 117045, max: 181440,   rate: 0.109 },
-      { min: 181440, max: 258482,   rate: 0.128 },
-      { min: 258482, max: 500000,   rate: 0.15  },
-      { min: 500000, max: Infinity, rate: 0.15  },
+      { min: 181440, max: 500000,   rate: 0.128, maxIndexed: false }, // 12.8% all the way to $500k
+      { min: 500000, max: Infinity, rate: 0.15,  minIndexed: false },
     ],
   },
 };
@@ -219,6 +223,7 @@ export const RRSP_CONTRIBUTION_RATE = 0.18;
 export const RRSP_RRIF_CONVERSION_AGE = 71; // Convert by Dec 31 of age 71; mandatory min starts at age 72
 
 export const TFSA_ANNUAL_LIMIT_2026 = 7000;
+export const TFSA_UNROUNDED_BASE_2026 = 7184.92; // CRA 2009 $5,000 cumulative unrounded CPI base for 2026
 export const TFSA_INDEX_STEP = 500; // CRA rounds indexed TFSA annual limit to nearest $500
 export const TFSA_CUMULATIVE_SINCE_2009 = 109000;
 
@@ -231,11 +236,11 @@ export const TFSA_ANNUAL_LIMITS = {
 
 /**
  * Calculate CRA-indexed TFSA annual limit for a future year.
- * CRA indexes base $5,000 (2009) by CPI and rounds to the nearest $500.
- * Here we index 2026's $7,000 baseline by projected inflation and round to nearest $500.
+ * CRA indexes base $5,000 (2009) continuously by unrounded CPI (2026 = $7,184.92)
+ * and rounds to the nearest $500 (so 2026 = $7,000, 2027 @ ~2% CPI = $7,500).
  */
 export function getIndexedTFSALimit(inflationFactor = 1.0) {
-  return Math.round((TFSA_ANNUAL_LIMIT_2026 * inflationFactor) / TFSA_INDEX_STEP) * TFSA_INDEX_STEP;
+  return Math.round((TFSA_UNROUNDED_BASE_2026 * inflationFactor) / TFSA_INDEX_STEP) * TFSA_INDEX_STEP;
 }
 
 // ─── RRIF Minimum Withdrawal Percentages (ITA Regulation 7308) ────────────────
@@ -313,6 +318,12 @@ export const PAYROLL_TAXES = {
   eiMaxInsurableEarnings: 68900,
   eiRate: 0.0163,
   eiMaxPremium: 1123.07,
+  // Quebec QPP / QPIP / Reduced EI 2026 limits
+  qppBaseRate: 0.0530,
+  qppEnhancedRate: 0.0100,
+  qcEiRate: 0.0130,
+  qpipMaxInsurableEarnings: 103000,
+  qpipRate: 0.0043,
 };
 
 // ─── Capital Gains & Dividends ────────────────────────────────────────────────
@@ -332,17 +343,17 @@ export const DIVIDENDS = {
 export const PROVINCIAL_DTC = {
   AB: { eligible: 0.0812,  nonEligible: 0.0218   },
   BC: { eligible: 0.12,    nonEligible: 0.0196   },
-  MB: { eligible: 0.08,    nonEligible: 0.007    },
+  MB: { eligible: 0.08,    nonEligible: 0.007835 }, // 2026 official
   NB: { eligible: 0.14,    nonEligible: 0.0275   },
   NL: { eligible: 0.063,   nonEligible: 0.032    },
-  NS: { eligible: 0.0885,  nonEligible: 0.0299   },
+  NS: { eligible: 0.0885,  nonEligible: 0.0150   }, // 2025/2026 official
   NT: { eligible: 0.115,   nonEligible: 0.06     },
   NU: { eligible: 0.0551,  nonEligible: 0.0261   },
   ON: { eligible: 0.10,    nonEligible: 0.029863 },
-  PE: { eligible: 0.105,   nonEligible: 0.028    },
+  PE: { eligible: 0.105,   nonEligible: 0.0130   }, // 2026 official
   QC: { eligible: 0.117,   nonEligible: 0.0342   },
-  SK: { eligible: 0.11,    nonEligible: 0.02105  },
-  YT: { eligible: 0.1512,  nonEligible: 0.0067   },
+  SK: { eligible: 0.11,    nonEligible: 0.02519  }, // 2026 official
+  YT: { eligible: 0.1202,  nonEligible: 0.0067   }, // 2026 official
 };
 
 // ─── Federal Pension Income Credit (Line 31400) ───────────────────────────────

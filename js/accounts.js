@@ -5,17 +5,33 @@
  * and OAS-clawback-aware withdrawal ordering.
  */
 
-import { getRRIFMinPercent, RRSP_RRIF_CONVERSION_AGE } from './constants.js';
+import { getRRIFMinPercent, RRSP_RRIF_CONVERSION_AGE } from './constants.js?v=2.15';
+
+/**
+ * Maximum mid-year withdrawal achievable without driving end-of-year balance negative.
+ * Solves: balance + contribution + (balance + 0.5 * (contribution - W)) * r - W = 0
+ * => W_max = (balance * (1 + r) + contribution * (1 + 0.5 * r)) / (1 + 0.5 * r)
+ */
+export function getMaxMidYearWithdrawal(balance, contribution = 0, returnRate = 0) {
+  const b = Math.max(0, balance || 0);
+  const c = Math.max(0, contribution || 0);
+  if (b + c <= 0) return 0;
+  if (returnRate <= 0) return Math.max(0, b + c);
+  const denom = 1 + 0.5 * returnRate;
+  return Math.max(0, (b * (1 + returnRate) + c * denom) / denom);
+}
 
 /**
  * Project RRSP account for one year (consistent mid-year cash flow timing).
  */
 export function projectRRSP(balance, contribution, withdrawal, returnRate) {
-  const actualWithdrawal = Math.min(Math.max(0, withdrawal || 0), balance);
   const actualContribution = Math.max(0, contribution || 0);
+  const maxW = getMaxMidYearWithdrawal(balance, actualContribution, returnRate);
+  const actualWithdrawal = Math.min(Math.max(0, withdrawal || 0), maxW);
   const avgBalance = Math.max(0, balance + 0.5 * (actualContribution - actualWithdrawal));
   const growth = avgBalance * returnRate;
-  const newBalance = Math.max(0, balance + growth + actualContribution - actualWithdrawal);
+  let newBalance = Math.max(0, balance + growth + actualContribution - actualWithdrawal);
+  if (newBalance < 0.05) newBalance = 0;
 
   return {
     newBalance: Math.round(newBalance * 100) / 100,
@@ -37,12 +53,14 @@ export function projectRRIF(balance, age, spouseAge, useSpouseAge, desiredWithdr
   const minPercent = getRRIFMinPercent(ageForCalc);
   const minimumWithdrawal = Math.round(balance * minPercent * 100) / 100;
 
+  const maxW = getMaxMidYearWithdrawal(balance, 0, returnRate);
   const withdrawal = Math.max(minimumWithdrawal, desiredWithdrawal || 0);
-  const actualWithdrawal = Math.min(withdrawal, balance);
+  const actualWithdrawal = Math.min(withdrawal, maxW);
 
   const avgBalance = Math.max(0, balance - 0.5 * actualWithdrawal);
   const growth = avgBalance * returnRate;
-  const newBalance = Math.max(0, balance - actualWithdrawal + growth);
+  let newBalance = Math.max(0, balance - actualWithdrawal + growth);
+  if (newBalance < 0.05) newBalance = 0;
 
   return {
     newBalance: Math.round(newBalance * 100) / 100,
@@ -68,11 +86,13 @@ export function shouldConvertToRRIF(age) {
  * Project TFSA account for one year (consistent mid-year cash flow timing).
  */
 export function projectTFSA(balance, contribution, withdrawal, returnRate) {
-  const actualWithdrawal = Math.min(Math.max(0, withdrawal || 0), balance);
   const actualContribution = Math.max(0, contribution || 0);
+  const maxW = getMaxMidYearWithdrawal(balance, actualContribution, returnRate);
+  const actualWithdrawal = Math.min(Math.max(0, withdrawal || 0), maxW);
   const avgBalance = Math.max(0, balance + 0.5 * (actualContribution - actualWithdrawal));
   const growth = avgBalance * returnRate;
-  const newBalance = Math.max(0, balance + growth + actualContribution - actualWithdrawal);
+  let newBalance = Math.max(0, balance + growth + actualContribution - actualWithdrawal);
+  if (newBalance < 0.05) newBalance = 0;
 
   return {
     newBalance: Math.round(newBalance * 100) / 100,
@@ -102,7 +122,7 @@ export function projectNonRegistered(balance, acb, contribution, withdrawal, ret
   const nonEligibleDivPct = rawNonEligDiv / norm;
 
   const actualContribution = Math.max(0, contribution || 0);
-  const maxPossibleWithdrawal = Math.max(0, balance);
+  const maxPossibleWithdrawal = getMaxMidYearWithdrawal(balance, actualContribution, returnRate);
   const actualWithdrawal = Math.min(Math.max(0, withdrawal || 0), maxPossibleWithdrawal);
 
   const avgBalance = Math.max(0, balance + 0.5 * (actualContribution - actualWithdrawal));
@@ -128,11 +148,16 @@ export function projectNonRegistered(balance, acb, contribution, withdrawal, ret
     newACB = Math.max(0, acbBeforeWithdrawal - acbSold);
   }
 
-  const newBalance = Math.max(0, mvBeforeWithdrawal - actualWithdrawal);
+  let newBalance = Math.max(0, mvBeforeWithdrawal - actualWithdrawal);
+  if (newBalance < 0.05) {
+    newBalance = 0;
+    newACB = 0;
+  }
 
+  // Per CRA ITA s. 53/54, ACB NEVER shrinks merely because market value drops below cost base!
   return {
     newBalance: Math.round(newBalance * 100) / 100,
-    newACB: Math.round(Math.min(newACB, newBalance + 0.01) * 100) / 100,
+    newACB: Math.round(Math.max(0, newACB) * 100) / 100,
     growth: Math.round(totalReturn * 100) / 100,
     withdrawal: Math.round(actualWithdrawal * 100) / 100,
     taxableIncome: {
@@ -154,6 +179,7 @@ export function suggestWithdrawalOrder(
 ) {
   const includeTFSA = options.includeTFSA !== false;
   const allowAboveClawbackRRSP = options.allowAboveClawbackRRSP !== false;
+  const preOasRrspCap = options.preOasRrspCap || 0; // Optional bracket cap when !receivingOAS
 
   const withdrawals = {
     rrif: 0,
@@ -232,16 +258,24 @@ export function suggestWithdrawalOrder(
     }
   } else {
     // ── PRE-OAS or ALREADY ABOVE CLAWBACK ──
+    // Pre-OAS: cap voluntary RRSP/RRIF at preOasRrspCap (e.g. OAS threshold / 2nd bracket) before
+    // spilling into lower-taxed Non-Registered, avoiding pushing early retirees into 43%+ brackets.
+    const capPreOas = (!receivingOAS && preOasRrspCap > 0)
+      ? Math.max(0, preOasRrspCap - currentTaxable)
+      : Infinity;
+
     if (!receivingOAS || allowAboveClawbackRRSP) {
+      let rrspCapLeft = !receivingOAS ? capPreOas : Infinity;
       const rrifAvailable = Math.max(0, balances.rrif - withdrawals.rrif);
-      if (rrifAvailable > 0) {
-        const rrifExtra = Math.min(remaining, rrifAvailable);
+      if (rrifAvailable > 0 && rrspCapLeft > 0) {
+        const rrifExtra = Math.min(remaining, rrifAvailable, rrspCapLeft);
         withdrawals.rrif += rrifExtra;
         remaining -= rrifExtra;
+        rrspCapLeft -= rrifExtra;
       }
 
-      if (remaining > 0 && balances.rrsp > 0) {
-        const rrspWithdrawal = Math.min(remaining, balances.rrsp);
+      if (remaining > 0 && balances.rrsp > 0 && rrspCapLeft > 0) {
+        const rrspWithdrawal = Math.min(remaining, balances.rrsp, rrspCapLeft);
         withdrawals.rrsp = rrspWithdrawal;
         remaining -= rrspWithdrawal;
       }
@@ -261,6 +295,21 @@ export function suggestWithdrawalOrder(
       const tfsaWithdrawal = Math.min(remaining, balances.tfsa);
       withdrawals.tfsa = tfsaWithdrawal;
       remaining -= tfsaWithdrawal;
+    }
+
+    // If pre-OAS cap was hit and Non-Reg/TFSA couldn't cover the rest, draw remaining RRIF/RRSP
+    if (remaining > 0 && !receivingOAS && allowAboveClawbackRRSP) {
+      const rrifStill = Math.max(0, balances.rrif - withdrawals.rrif);
+      if (rrifStill > 0) {
+        const take = Math.min(remaining, rrifStill);
+        withdrawals.rrif += take;
+        remaining -= take;
+      }
+      if (remaining > 0 && balances.rrsp > withdrawals.rrsp) {
+        const take = Math.min(remaining, balances.rrsp - withdrawals.rrsp);
+        withdrawals.rrsp += take;
+        remaining -= take;
+      }
     }
   }
 

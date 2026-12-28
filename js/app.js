@@ -13,7 +13,7 @@ import {
   saveDraftToLocalStorage,
   loadDraftFromLocalStorage,
   clearDraftFromLocalStorage,
-} from './dataManager.js?v=2.14';
+} from './dataManager.js?v=2.15';
 import {
   PROVINCE_LIST,
   PROVINCIAL_BRACKETS,
@@ -32,12 +32,12 @@ import {
   realToNominalPct,
   TAX_YEAR,
   DEFAULTS,
-} from './constants.js?v=2.14';
-import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.14';
-import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.14';
-import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.14';
-import { runProjection } from './retirementEngine.js?v=2.14';
-import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.14';
+} from './constants.js?v=2.15';
+import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.15';
+import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.15';
+import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.15';
+import { runProjection } from './retirementEngine.js?v=2.15';
+import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.15';
 
 // ─── Application State ────────────────────────────────────────────────────────
 let planData = null;
@@ -959,9 +959,13 @@ function renderOtherIncomeCards() {
           <input type="number" class="oi-field" data-idx="${idx}" data-key="endYear" value="${item.endYear || TAX_YEAR + 20}" />
         </div>
       </div>
-      <label class="check-row" style="margin-bottom:0;">
-        <input type="checkbox" class="oi-check" data-idx="${idx}" ${item.isEligiblePension ? 'checked' : ''} />
+      <label class="check-row" style="margin-bottom:4px;">
+        <input type="checkbox" class="oi-check" data-idx="${idx}" data-key="isEligiblePension" ${item.isEligiblePension ? 'checked' : ''} />
         <span>${t('eligibleDBPension')}</span>
+      </label>
+      <label class="check-row" style="margin-bottom:0;">
+        <input type="checkbox" class="oi-check" data-idx="${idx}" data-key="indexedToInflation" ${item.indexedToInflation !== false ? 'checked' : ''} />
+        <span>${t('indexedToCPI')}</span>
       </label>
     `;
     container.appendChild(div);
@@ -984,7 +988,8 @@ function renderOtherIncomeCards() {
   });
   container.querySelectorAll('.oi-check').forEach(el => {
     el.addEventListener('change', () => {
-      planData.otherIncome[Number(el.dataset.idx)].isEligiblePension = el.checked;
+      const key = el.dataset.key || 'isEligiblePension';
+      planData.otherIncome[Number(el.dataset.idx)][key] = el.checked;
       scheduleRecompute();
     });
   });
@@ -1018,23 +1023,27 @@ function renderRentalCards() {
       </div>
       <div class="field-row">
         <div class="field">
-          <label>${t('mortgageBal')}</label>
-          <input type="number" class="rt-field" data-idx="${idx}" data-key="mortgageBalance" value="${prop.mortgageBalance || 0}" step="5000" />
+          <label>${t('propCostBase')}</label>
+          <input type="number" class="rt-field" data-idx="${idx}" data-key="purchasePrice" value="${prop.purchasePrice ?? prop.acb ?? prop.propertyValue ?? 0}" step="10000" />
         </div>
         <div class="field">
-          <label>${t('mortgageInt')}</label>
-          <input type="number" class="rt-exp" data-idx="${idx}" data-exp="mortgageInterest" value="${exp.mortgageInterest || 0}" step="500" />
+          <label>${t('mortgageBal')}</label>
+          <input type="number" class="rt-field" data-idx="${idx}" data-key="mortgageBalance" value="${prop.mortgageBalance || 0}" step="5000" />
         </div>
       </div>
       <div class="field-row">
         <div class="field">
+          <label>${t('mortgageInt')}</label>
+          <input type="number" class="rt-exp" data-idx="${idx}" data-exp="mortgageInterest" value="${exp.mortgageInterest || 0}" step="500" />
+        </div>
+        <div class="field">
           <label>${t('mortgagePmt')}</label>
           <input type="number" class="rt-field" data-idx="${idx}" data-key="mortgagePaymentAnnual" value="${prop.mortgagePaymentAnnual || 0}" step="1000" />
         </div>
-        <div class="field">
-          <label>${t('otherOpExp')}</label>
-          <input type="number" class="rt-exp" data-idx="${idx}" data-exp="propertyTax" value="${(exp.propertyTax || 0) + (exp.insurance || 0) + (exp.repairs || 0) + (exp.management || 0) + (exp.utilities || 0) + (exp.other || 0)}" step="500" />
-        </div>
+      </div>
+      <div class="field">
+        <label>${t('otherOpExp')}</label>
+        <input type="number" class="rt-exp" data-idx="${idx}" data-exp="propertyTax" value="${(exp.propertyTax || 0) + (exp.insurance || 0) + (exp.repairs || 0) + (exp.management || 0) + (exp.utilities || 0) + (exp.other || 0)}" step="500" />
       </div>
     `;
     container.appendChild(div);
@@ -1262,6 +1271,7 @@ function renderTable() {
   const real = uiState.useReal;
   const rows = projectionResults.yearByYear;
   const sc = (val, row) => real ? Math.round((val || 0) / (row.inflationFactor || 1)) : Math.round(val || 0);
+  const scStock = (val, row) => real ? Math.round((val || 0) / (row.endInflationFactor || row.inflationFactor || 1)) : Math.round(val || 0);
 
   const p1Name = escapeHtml(planData.person1.name || t('person1'));
   const p2Name = escapeHtml(planData.person2.name || t('person2'));
@@ -1286,8 +1296,8 @@ function renderTable() {
       const tax = sc(r.householdTax - (r.person1OASClawback + r.person2OASClawback), r);
       const spend = sc(r.netSpendable, r);
       const targ = sc(r.targetSpending, r);
-      const nw = sc(r.totalNetWorth, r);
-      const isShort = r.anyRetired && r.surplus < -50;
+      const nw = scStock(r.totalNetWorth, r);
+      const isShort = r.anyRetired && (r.surplus / (r.inflationFactor || 1)) < -50;
       const sel = uiState.selectedYear === r.year ? 'is-selected' : '';
       const retCls = r.anyRetired ? 'is-retired' : '';
 
@@ -1315,7 +1325,7 @@ function renderTable() {
       if (r.audit.pensionSplit?.taxSaved > 0) {
         tags.push(`<span class="note-tag muted">${t('noteT1032')}</span>`);
       }
-      if (r.person1Age === 71 || r.person2Age === 71) {
+      if (r.person1RRIFConverted || r.person2RRIFConverted) {
         tags.push(`<span class="note-tag muted">${t('noteRRIFConv')}</span>`);
       }
 
@@ -1357,9 +1367,9 @@ function renderTable() {
       const claw = sc(isP1 ? r.person1OASClawback : r.person2OASClawback, r);
       const tax = sc((isP1 ? r.person1Tax : r.person2Tax) - (isP1 ? r.person1OASClawback : r.person2OASClawback), r);
       const mRate = isP1 ? r.person1MarginalRate : r.person2MarginalRate;
-      const endReg = sc(isP1 ? (r.person1RRSP + r.person1RRIF) : (r.person2RRSP + r.person2RRIF), r);
-      const endNR = sc(isP1 ? r.person1NonReg : r.person2NonReg, r);
-      const endTFSA = sc(isP1 ? r.person1TFSA : r.person2TFSA, r);
+      const endReg = scStock(isP1 ? (r.person1RRSP + r.person1RRIF) : (r.person2RRSP + r.person2RRIF), r);
+      const endNR = scStock(isP1 ? r.person1NonReg : r.person2NonReg, r);
+      const endTFSA = scStock(isP1 ? r.person1TFSA : r.person2TFSA, r);
       const sel = uiState.selectedYear === r.year ? 'is-selected' : '';
 
       const tags = [];
@@ -1376,7 +1386,7 @@ function renderTable() {
         if (r.p2CoverSpouseNonReg > 0) tags.push(`<span class="note-tag cover" title="${escapeAttr(t('noteCoverTip'))}">${t('noteCoverSent', { amt: formatCompact(sc(r.p2CoverSpouseNonReg, r)) })}</span>`);
         if (r.p2NonRegToTFSA > 0 && !r.p1GiftToP2TFSA) tags.push(`<span class="note-tag tfsa">${t('noteOwnNRToTFSA', { amt: formatCompact(sc(r.p2NonRegToTFSA, r)) })}</span>`);
       }
-      if (age === 71) tags.push(`<span class="note-tag muted">${t('noteRRIFConv')}</span>`);
+      if (isP1 ? r.person1RRIFConverted : r.person2RRIFConverted) tags.push(`<span class="note-tag muted">${t('noteRRIFConv')}</span>`);
 
       return `<tr class="${r.anyRetired ? 'is-retired' : ''} ${sel}" data-year="${r.year}">
         <td class="mono">${r.year}</td>
@@ -1463,8 +1473,8 @@ function buildLocalizedAuditNotes(row, real) {
     notes.push(`Form T1032 养老金拆分：拆分 ${formatCurrency(sc(row.audit.pensionSplit.splitAmount))}（${dir}），为家庭节省税款/OAS 回收税 ${formatCurrency(sc(row.audit.pensionSplit.taxSaved))}。`);
   }
 
-  if (row.person1Age === 71 || row.person2Age === 71) {
-    notes.push(`CRA 71 岁规则提醒：年满 71 岁当年 12 月 31 日前剩余 RRSP 自动转为 RRIF，首次强制最低提取将于次年（72 岁）开始。`);
+  if (row.person1RRIFConverted || row.person2RRIFConverted) {
+    notes.push(`CRA 71 岁规则：年满 71 岁当年 12 月 31 日前剩余 RRSP 已自动转为 RRIF，首次强制最低提取将于次年（72 岁，按当年 1 月 1 日实岁查表）开始。`);
   }
 
   return notes;
@@ -1524,7 +1534,7 @@ function openAuditDrawer(year) {
       ${row.anyRetired ? `
         <div class="waterfall-row sub">
           <span>${t('audTargetVar', { target: formatCurrency(sc(row.targetSpending)) })}</span>
-          <span class="mono" style="font-weight:600; color:${row.surplus < -50 ? 'var(--danger)' : 'var(--success)'};">
+          <span class="mono" style="font-weight:600; color:${(row.surplus / (row.inflationFactor || 1)) < -50 ? 'var(--danger)' : 'var(--success)'};">
             ${row.surplus >= 0 ? '+' : ''}${formatCurrency(sc(row.surplus))}
           </span>
         </div>` : ''}

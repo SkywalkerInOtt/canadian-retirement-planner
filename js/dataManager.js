@@ -2,7 +2,7 @@
  * Data Manager — JSON Export/Import, LocalStorage Persistence, & Schema Migration (v1 -> v2)
  */
 
-import { SCHEMA_VERSION, DEFAULTS } from './constants.js';
+import { SCHEMA_VERSION, DEFAULTS } from './constants.js?v=2.15';
 
 const STORAGE_KEY = 'canadian_retirement_planner_v2_draft';
 
@@ -190,6 +190,7 @@ export function getEmptyRentalProperty() {
       other: 0,
     },
     propertyValue: 650000,
+    purchasePrice: 450000,
     mortgageBalance: 200000,
     mortgageRate: 0.045,
     mortgagePaymentAnnual: 16000,
@@ -204,6 +205,7 @@ export function getEmptyOtherIncome() {
     endYear: new Date().getFullYear() + 25,
     person: 'person1', // 'person1' | 'person2' | 'shared'
     isEligiblePension: true,
+    indexedToInflation: true,
   };
 }
 

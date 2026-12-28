@@ -2,7 +2,7 @@
  * CPP & OAS Benefit Calculator (2026 Official CRA/Service Canada Parameters)
  */
 
-import { CPP, OAS } from './constants.js';
+import { CPP, OAS } from './constants.js?v=2.15';
 
 export function calculateCPPAnnual(startAge, percentOfMax = 0.60) {
   const age = Math.max(CPP.earliestAge, Math.min(CPP.latestAge, startAge));
@@ -52,7 +52,8 @@ export function calculateCPPBreakeven(startAge, percentOfMax = 0.60) {
     for (let age = 65; age <= 100; age++) {
       if (age >= startAge) totalFromStart += annualAtStart;
       totalFrom65 += annualAt65;
-      if (totalFromStart >= totalFrom65 && age > startAge) return age;
+      // Year `age` completes upon turning `age + 1` (e.g. 70 vs 65 breaks even at age 82, undiscounted)
+      if (totalFromStart >= totalFrom65 && age >= startAge) return age + 1;
     }
     return null;
   } else {
@@ -61,7 +62,7 @@ export function calculateCPPBreakeven(startAge, percentOfMax = 0.60) {
     for (let age = startAge; age <= 100; age++) {
       totalEarly += annualAtStart;
       if (age >= 65) total65 += annualAt65;
-      if (total65 >= totalEarly && age > 65) return age;
+      if (total65 >= totalEarly && age >= 65) return age + 1;
     }
     return null;
   }

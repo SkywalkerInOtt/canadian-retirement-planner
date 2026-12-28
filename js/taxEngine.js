@@ -9,6 +9,7 @@
 
 import {
   FEDERAL_BRACKETS, FEDERAL_CREDIT_RATE, FEDERAL_BPA_CONFIG,
+  CANADA_EMPLOYMENT_AMOUNT_2026,
   PROVINCIAL_BRACKETS,
   DIVIDENDS, PROVINCIAL_DTC,
   CAPITAL_GAINS_INCLUSION_RATE,
@@ -16,7 +17,27 @@ import {
   AGE_CREDIT,
   OAS,
   PAYROLL_TAXES,
-} from './constants.js';
+} from './constants.js?v=2.15';
+
+/**
+ * Resolve monotonic indexed/fixed bracket thresholds for a given inflationFactor.
+ */
+function resolveBracketBounds(brackets, inflationFactor = 1.0) {
+  let prevMax = 0;
+  return brackets.map(b => {
+    const rawMin = b.minIndexed === false ? b.min : b.min * inflationFactor;
+    const min = Math.max(prevMax, rawMin);
+    let max;
+    if (b.max === Infinity) {
+      max = Infinity;
+    } else {
+      const rawMax = b.maxIndexed === false ? b.max : b.max * inflationFactor;
+      max = Math.max(min, rawMax);
+    }
+    prevMax = max;
+    return { min, max, rate: b.rate };
+  });
+}
 
 /**
  * Calculate progressive tax and return both total and bracket-by-bracket breakdown.
@@ -24,21 +45,21 @@ import {
 export function calcProgressiveTaxBreakdown(taxableIncome, brackets, inflationFactor = 1.0) {
   let tax = 0;
   const layers = [];
-  for (const bracket of brackets) {
-    const min = bracket.min * inflationFactor;
-    const max = bracket.max === Infinity ? Infinity : bracket.max * inflationFactor;
+  const resolved = resolveBracketBounds(brackets, inflationFactor);
+  for (const bracket of resolved) {
+    const { min, max, rate } = bracket;
     const width = max === Infinity ? Infinity : max - min;
     let amountInBracket = 0;
-    if (taxableIncome > min) {
+    if (taxableIncome > min && width > 0) {
       amountInBracket = Math.min(taxableIncome, max) - min;
-      tax += amountInBracket * bracket.rate;
+      tax += amountInBracket * rate;
     }
     layers.push({
       min: Math.round(min),
       max: max === Infinity ? Infinity : Math.round(max),
-      rate: bracket.rate,
+      rate,
       taxableInBracket: Math.round(amountInBracket * 100) / 100,
-      taxInBracket: Math.round(amountInBracket * bracket.rate * 100) / 100,
+      taxInBracket: Math.round(amountInBracket * rate * 100) / 100,
       roomRemaining: width === Infinity ? Infinity : Math.max(0, Math.round(max - Math.max(taxableIncome, min))),
     });
   }
@@ -46,34 +67,44 @@ export function calcProgressiveTaxBreakdown(taxableIncome, brackets, inflationFa
 }
 
 /**
- * Calculate CPP (Base + First Enhancement), CPP2, and EI payroll deductions.
+ * Calculate CPP/QPP (Base + First Enhancement), CPP2, EI, and QC QPIP payroll deductions.
+ * - CPP Basic Exemption ($3,500) is statutorily frozen in nominal dollars (CPP Act s. 20).
+ * - Workers aged 70+ are statutorily exempt from CPP/QPP/CPP2 (EI/QPIP still apply).
+ * - Quebec residents pay QPP (6.30%), reduced EI (1.30%), and QPIP (0.43%).
  */
-export function calculatePayrollTaxes(employmentIncome, inflationFactor = 1.0) {
+export function calculatePayrollTaxes(employmentIncome, inflationFactor = 1.0, age = 40, province = 'ON') {
   if (employmentIncome <= 0) {
-    return { cppBase: 0, cppEnhanced: 0, cpp: 0, cpp2: 0, ei: 0, total: 0 };
+    return { cppBase: 0, cppEnhanced: 0, cpp: 0, cpp2: 0, ei: 0, qpip: 0, total: 0 };
   }
 
+  const isQC = province === 'QC';
   const cppYMPE = PAYROLL_TAXES.cppYMPE * inflationFactor;
-  const cppBasicExemption = PAYROLL_TAXES.cppBasicExemption * inflationFactor;
+  const cppBasicExemption = PAYROLL_TAXES.cppBasicExemption; // Frozen at $3,500 nominal by law
   const cppYAMPE = PAYROLL_TAXES.cppYAMPE * inflationFactor;
   const eiMaxInsurableEarnings = PAYROLL_TAXES.eiMaxInsurableEarnings * inflationFactor;
 
   let cppBase = 0;
   let cppEnhanced = 0;
-  if (employmentIncome > cppBasicExemption) {
-    const pensionable = Math.min(employmentIncome, cppYMPE) - cppBasicExemption;
-    cppBase = pensionable * PAYROLL_TAXES.cppBaseRate;
-    cppEnhanced = pensionable * PAYROLL_TAXES.cppEnhancedRate;
-  }
-
   let cpp2 = 0;
-  if (employmentIncome > cppYMPE) {
-    const additionalPensionable = Math.min(employmentIncome, cppYAMPE) - cppYMPE;
-    cpp2 = additionalPensionable * PAYROLL_TAXES.cpp2Rate;
+  if (age < 70) {
+    if (employmentIncome > cppBasicExemption) {
+      const pensionable = Math.min(employmentIncome, cppYMPE) - cppBasicExemption;
+      const baseRate = isQC ? PAYROLL_TAXES.qppBaseRate : PAYROLL_TAXES.cppBaseRate;
+      const enhRate = isQC ? PAYROLL_TAXES.qppEnhancedRate : PAYROLL_TAXES.cppEnhancedRate;
+      cppBase = pensionable * baseRate;
+      cppEnhanced = pensionable * enhRate;
+    }
+    if (employmentIncome > cppYMPE) {
+      const additionalPensionable = Math.min(employmentIncome, cppYAMPE) - cppYMPE;
+      cpp2 = additionalPensionable * PAYROLL_TAXES.cpp2Rate;
+    }
   }
 
   const insurable = Math.min(employmentIncome, eiMaxInsurableEarnings);
-  const ei = insurable * PAYROLL_TAXES.eiRate;
+  const ei = insurable * (isQC ? PAYROLL_TAXES.qcEiRate : PAYROLL_TAXES.eiRate);
+  const qpip = isQC
+    ? Math.min(employmentIncome, PAYROLL_TAXES.qpipMaxInsurableEarnings * inflationFactor) * PAYROLL_TAXES.qpipRate
+    : 0;
   const cpp = cppBase + cppEnhanced;
 
   return {
@@ -82,7 +113,8 @@ export function calculatePayrollTaxes(employmentIncome, inflationFactor = 1.0) {
     cpp: Math.round(cpp * 100) / 100,
     cpp2: Math.round(cpp2 * 100) / 100,
     ei: Math.round(ei * 100) / 100,
-    total: Math.round((cpp + cpp2 + ei) * 100) / 100,
+    qpip: Math.round(qpip * 100) / 100,
+    total: Math.round((cpp + cpp2 + ei + qpip) * 100) / 100,
   };
 }
 
@@ -121,6 +153,7 @@ export function calculateFederalTaxDetailed(taxableIncome, options = {}) {
   const {
     province = 'ON',
     age = 40,
+    employmentIncome = 0,
     pensionIncome = 0,
     dividendsEligibleGrossUp = 0,
     dividendsNonEligibleGrossUp = 0,
@@ -138,6 +171,11 @@ export function calculateFederalTaxDetailed(taxableIncome, options = {}) {
   const bpaAmount = getFederalBPA(taxableIncome, inflationFactor);
   const bpaCredit = bpaAmount * FEDERAL_CREDIT_RATE;
 
+  // Canada Employment Amount (Line 31260 — $1,501 in 2026, indexed to CPI)
+  const employmentCredit = employmentIncome > 0
+    ? Math.min(employmentIncome, CANADA_EMPLOYMENT_AMOUNT_2026 * inflationFactor) * FEDERAL_CREDIT_RATE
+    : 0;
+
   let ageCredit = 0;
   if (age >= AGE_CREDIT.minimumAge) {
     let ageAmount = AGE_CREDIT.federalAmount * inflationFactor;
@@ -151,9 +189,9 @@ export function calculateFederalTaxDetailed(taxableIncome, options = {}) {
     ? Math.min(pensionIncome, PENSION_INCOME_CREDIT_AMOUNT) * PENSION_INCOME_CREDIT_RATE
     : 0;
 
-  // CPP base (4.95%) + EI credit (14%)
+  // CPP/QPP base + EI + QPIP credit (14%)
   const payrollCredit = payrollTaxes
-    ? (payrollTaxes.cppBase + payrollTaxes.ei) * FEDERAL_CREDIT_RATE
+    ? (payrollTaxes.cppBase + payrollTaxes.ei + (payrollTaxes.qpip || 0)) * FEDERAL_CREDIT_RATE
     : 0;
 
   // Federal dividend tax credits
@@ -161,7 +199,7 @@ export function calculateFederalTaxDetailed(taxableIncome, options = {}) {
     (dividendsEligibleGrossUp > 0 ? dividendsEligibleGrossUp * DIVIDENDS.eligible.federalDTC : 0) +
     (dividendsNonEligibleGrossUp > 0 ? dividendsNonEligibleGrossUp * DIVIDENDS.nonEligible.federalDTC : 0);
 
-  const totalCredits = bpaCredit + ageCredit + pensionCredit + payrollCredit + dividendCredit;
+  const totalCredits = bpaCredit + employmentCredit + ageCredit + pensionCredit + payrollCredit + dividendCredit;
   let basicFederalTax = Math.max(0, grossTax - totalCredits);
 
   // Quebec 16.5% abatement applies to Basic Federal Tax (after non-refundable credits)
@@ -177,6 +215,7 @@ export function calculateFederalTaxDetailed(taxableIncome, options = {}) {
     grossTax,
     credits: {
       bpa: Math.round(bpaCredit * 100) / 100,
+      employment: Math.round(employmentCredit * 100) / 100,
       age: Math.round(ageCredit * 100) / 100,
       pension: Math.round(pensionCredit * 100) / 100,
       payroll: Math.round(payrollCredit * 100) / 100,
@@ -198,17 +237,19 @@ export function calculateFederalTax(taxableIncome, options = {}) {
 export function calculateProvincialTaxDetailed(taxableIncome, province = 'ON', options = {}) {
   const {
     age = 40,
+    employmentIncome = 0,
     pensionIncome = 0,
     dividendsEligibleGrossUp = 0,
     dividendsNonEligibleGrossUp = 0,
     inflationFactor = 1.0,
     payrollTaxes = null,
+    familyNetIncome = null,
   } = options;
 
   const provData = PROVINCIAL_BRACKETS[province];
   if (!provData || taxableIncome <= 0) {
     return {
-      tax: 0, baseTax: 0, grossTax: 0, surtax: 0, healthPremium: 0,
+      tax: 0, baseTax: 0, surtaxBaseTax: 0, grossTax: 0, surtax: 0, healthPremium: 0,
       credits: {}, layers: provData ? calcProgressiveTaxBreakdown(0, provData.brackets, inflationFactor).layers : [],
     };
   }
@@ -219,23 +260,45 @@ export function calculateProvincialTaxDetailed(taxableIncome, province = 'ON', o
   // Provincial BPA credit
   const bpaCredit = (provData.bpa * inflationFactor) * lowestRate;
 
-  // Provincial Age Credit (65+)
+  // Yukon also provides a provincial Canada Employment Amount credit
+  const employmentCredit = (provData.hasEmploymentCredit && employmentIncome > 0)
+    ? Math.min(employmentIncome, CANADA_EMPLOYMENT_AMOUNT_2026 * inflationFactor) * lowestRate
+    : 0;
+
+  // Provincial Age Credit & Pension Income Credit
   let ageCredit = 0;
-  if (age >= 65 && provData.ageCredit) {
-    let ageAmt = provData.ageCredit.amount * inflationFactor;
-    const excess = Math.max(0, taxableIncome - provData.ageCredit.threshold * inflationFactor);
-    ageAmt = Math.max(0, ageAmt - excess * provData.ageCredit.clawbackRate);
-    ageCredit = ageAmt * lowestRate;
-  }
-
-  // Provincial Pension Income Credit
   let pensionCredit = 0;
-  if (pensionIncome > 0 && provData.pensionCredit) {
-    pensionCredit = Math.min(pensionIncome, provData.pensionCredit.amount * (province === 'ON' ? inflationFactor : 1)) * lowestRate;
+  if (province === 'QC' && provData.ageCredit && provData.pensionCredit) {
+    // Revenu Québec Line 361 (Schedule B): Age Amount + Retirement Income Amount are summed,
+    // then phased out together at 18.75% of Net Family Income above threshold ($42,955 in 2026).
+    const qcAgeBase = age >= 65 ? provData.ageCredit.amount * inflationFactor : 0;
+    const qcPenBase = pensionIncome > 0
+      ? Math.min(pensionIncome, provData.pensionCredit.amount * inflationFactor)
+      : 0;
+    const combinedBase = qcAgeBase + qcPenBase;
+    if (combinedBase > 0) {
+      const netFam = familyNetIncome !== null ? familyNetIncome : taxableIncome;
+      const excess = Math.max(0, netFam - provData.ageCredit.threshold * inflationFactor);
+      const reducedTotal = Math.max(0, combinedBase - excess * provData.ageCredit.clawbackRate);
+      const ratio = reducedTotal / combinedBase;
+      ageCredit = qcAgeBase * ratio * lowestRate;
+      pensionCredit = qcPenBase * ratio * lowestRate;
+    }
+  } else {
+    if (age >= 65 && provData.ageCredit) {
+      let ageAmt = provData.ageCredit.amount * inflationFactor;
+      const excess = Math.max(0, taxableIncome - provData.ageCredit.threshold * inflationFactor);
+      ageAmt = Math.max(0, ageAmt - excess * provData.ageCredit.clawbackRate);
+      ageCredit = ageAmt * lowestRate;
+    }
+    if (pensionIncome > 0 && provData.pensionCredit) {
+      const penCap = provData.pensionCredit.amount * (provData.pensionCredit.indexed ? inflationFactor : 1);
+      pensionCredit = Math.min(pensionIncome, penCap) * lowestRate;
+    }
   }
 
-  // Provincial CPP base + EI credit
-  const payrollCredit = payrollTaxes
+  // Provincial CPP base + EI credit (QC folds QPP/EI into Line 350 BPA — no separate provincial credit)
+  const payrollCredit = (payrollTaxes && province !== 'QC')
     ? (payrollTaxes.cppBase + payrollTaxes.ei) * lowestRate
     : 0;
 
@@ -247,16 +310,21 @@ export function calculateProvincialTaxDetailed(taxableIncome, province = 'ON', o
     if (dividendsNonEligibleGrossUp > 0) dividendCredit += dividendsNonEligibleGrossUp * dtcRates.nonEligible;
   }
 
-  const totalCredits = bpaCredit + ageCredit + pensionCredit + payrollCredit + dividendCredit;
-  const baseTax = Math.max(0, grossTax - totalCredits);
+  const nonDtcCredits = bpaCredit + employmentCredit + ageCredit + pensionCredit + payrollCredit;
+  const taxBeforeDtc = Math.max(0, grossTax - nonDtcCredits);
+  const totalCredits = nonDtcCredits + dividendCredit;
 
-  // Ontario Surtax (20% over threshold1, +36% over threshold2)
+  // Ontario Surtax (Form ON428): calculated on Basic Ontario Tax BEFORE Ontario Dividend Tax Credit (since 2014)!
   let surtax = 0;
+  let baseTax = 0;
   if (province === 'ON' && provData.surtax) {
     const t1 = provData.surtax.threshold1 * inflationFactor;
     const t2 = provData.surtax.threshold2 * inflationFactor;
-    if (baseTax > t1) surtax += (baseTax - t1) * provData.surtax.rate1;
-    if (baseTax > t2) surtax += (baseTax - t2) * provData.surtax.rate2;
+    if (taxBeforeDtc > t1) surtax += (taxBeforeDtc - t1) * provData.surtax.rate1;
+    if (taxBeforeDtc > t2) surtax += (taxBeforeDtc - t2) * provData.surtax.rate2;
+    baseTax = Math.max(0, taxBeforeDtc + surtax - dividendCredit);
+  } else {
+    baseTax = Math.max(0, taxBeforeDtc - dividendCredit);
   }
 
   // Ontario Health Premium
@@ -265,14 +333,18 @@ export function calculateProvincialTaxDetailed(taxableIncome, province = 'ON', o
     healthPremium = calculateOntarioHealthPremium(taxableIncome);
   }
 
+  const finalProvTax = Math.max(0, baseTax + healthPremium);
+
   return {
-    tax: Math.max(0, baseTax + surtax + healthPremium),
+    tax: finalProvTax,
     baseTax: Math.round(baseTax * 100) / 100,
+    surtaxBaseTax: Math.round(taxBeforeDtc * 100) / 100,
     grossTax: Math.round(grossTax * 100) / 100,
     surtax: Math.round(surtax * 100) / 100,
     healthPremium: Math.round(healthPremium * 100) / 100,
     credits: {
       bpa: Math.round(bpaCredit * 100) / 100,
+      employment: Math.round(employmentCredit * 100) / 100,
       age: Math.round(ageCredit * 100) / 100,
       pension: Math.round(pensionCredit * 100) / 100,
       payroll: Math.round(payrollCredit * 100) / 100,
@@ -293,7 +365,7 @@ export function calculateProvincialTax(taxableIncome, province = 'ON', options =
  *   Line 23400 (Net Income before OAS clawback) -> Line 23500 (OAS Clawback)
  *   -> Line 23600/26000 (Taxable Income = Line 23400 - OAS Clawback)
  */
-export function calculateCombinedTax(incomeBreakdown, province = 'ON', age = 40, inflationFactor = 1.0) {
+export function calculateCombinedTax(incomeBreakdown, province = 'ON', age = 40, inflationFactor = 1.0, extraOpts = {}) {
   const {
     employmentIncome = 0,
     rrspIncome = 0,       // Regular RRSP withdrawals (do NOT qualify for Pension Credit)
@@ -326,10 +398,10 @@ export function calculateCombinedTax(incomeBreakdown, province = 'ON', age = 40,
     + rentalIncome + taxableCapitalGains + taxableDividendsEligible
     + taxableDividendsNonEligible + otherIncome + oasIncome + cppIncome;
 
-  // Payroll taxes (CPP base + CPP enhanced + CPP2 + EI)
-  const payrollTaxes = calculatePayrollTaxes(employmentIncome, inflationFactor);
+  // Payroll taxes (CPP/QPP base + enhanced + CPP2 + EI + QC QPIP; exempt CPP/QPP at age 70+)
+  const payrollTaxes = calculatePayrollTaxes(employmentIncome, inflationFactor, age, province);
 
-  // Net Income Before Adjustments (Line 23400): deduct RRSP + CPP enhanced (1%) + CPP2 (Line 22215)
+  // Net Income Before Adjustments (Line 23400): deduct RRSP + CPP/QPP enhanced (1%) + CPP2 (Line 22215)
   const netIncomeBeforeOAS = Math.max(0, totalIncome - rrspDeduction - payrollTaxes.cppEnhanced - payrollTaxes.cpp2);
 
   // OAS Recovery Tax (Line 23500)
@@ -351,11 +423,13 @@ export function calculateCombinedTax(incomeBreakdown, province = 'ON', age = 40,
   const taxOptions = {
     province,
     age,
+    employmentIncome,
     pensionIncome: qualifiedPensionIncome,
     dividendsEligibleGrossUp: taxableDividendsEligible,
     dividendsNonEligibleGrossUp: taxableDividendsNonEligible,
     inflationFactor,
     payrollTaxes,
+    familyNetIncome: extraOpts.familyNetIncome ?? null,
   };
 
   const fedDetail = calculateFederalTaxDetailed(taxableIncome, taxOptions);
@@ -371,7 +445,7 @@ export function calculateCombinedTax(incomeBreakdown, province = 'ON', age = 40,
     + otherIncome + oasIncome + cppIncome;
 
   const effectiveRate = actualCashIncome > 0 ? totalTax / actualCashIncome : 0;
-  const marginal = getMarginalRate(taxableIncome, province, inflationFactor, provDetail.baseTax);
+  const marginal = getMarginalRate(taxableIncome, province, inflationFactor, provDetail.surtaxBaseTax);
 
   return {
     federalTax: Math.round(federalTax * 100) / 100,
@@ -384,6 +458,7 @@ export function calculateCombinedTax(incomeBreakdown, province = 'ON', age = 40,
     totalTax: Math.round(totalTax * 100) / 100,
     incomeTaxOnly: Math.round(incomeTaxOnly * 100) / 100,
     effectiveRate: Math.round(effectiveRate * 10000) / 10000,
+    actualCashIncome: Math.round(actualCashIncome * 100) / 100,
     marginalRate: marginal,
     netIncomeForOAS: Math.round(netIncomeBeforeOAS * 100) / 100,
     taxableIncome: Math.round(taxableIncome * 100) / 100,
@@ -397,9 +472,9 @@ export function calculateCombinedTax(incomeBreakdown, province = 'ON', age = 40,
 
 /**
  * True combined marginal tax rate on the next dollar of ordinary income
- * (accounts for inflation-indexed brackets, Quebec 16.5% abatement, and Ontario Surtax multiplier).
+ * (accounts for indexed/fixed brackets, Quebec 16.5% abatement, and Ontario Surtax multiplier).
  */
-export function getMarginalRate(taxableIncome, province = 'ON', inflationFactor = 1.0, provBaseTax = null) {
+export function getMarginalRate(taxableIncome, province = 'ON', inflationFactor = 1.0, provSurtaxBaseTax = null) {
   let federalRate = FEDERAL_BRACKETS[0].rate;
   for (const b of FEDERAL_BRACKETS) {
     if (taxableIncome >= b.min * inflationFactor) federalRate = b.rate;
@@ -408,22 +483,23 @@ export function getMarginalRate(taxableIncome, province = 'ON', inflationFactor 
   const provData = PROVINCIAL_BRACKETS[province];
   let provincialRate = 0;
   if (provData) {
-    provincialRate = provData.brackets[0].rate;
-    for (const b of provData.brackets) {
-      if (taxableIncome >= b.min * inflationFactor) provincialRate = b.rate;
+    const resolvedProv = resolveBracketBounds(provData.brackets, inflationFactor);
+    provincialRate = resolvedProv[0].rate;
+    for (const b of resolvedProv) {
+      if (taxableIncome >= b.min && (b.max > b.min)) provincialRate = b.rate;
     }
     // Quebec abatement reduces marginal federal rate by 16.5%
     if (provData.federalAbatement) {
       federalRate = federalRate * (1 - provData.federalAbatement);
     }
-    // Ontario Surtax amplifies provincial marginal rate by 1.20x or 1.56x
+    // Ontario Surtax amplifies provincial marginal rate by 1.20x or 1.56x (based on pre-DTC basic tax)
     if (province === 'ON' && provData.surtax) {
-      const baseTax = provBaseTax !== null
-        ? provBaseTax
-        : calculateProvincialTaxDetailed(taxableIncome, 'ON', { inflationFactor }).baseTax;
+      const surtaxBase = provSurtaxBaseTax !== null
+        ? provSurtaxBaseTax
+        : calculateProvincialTaxDetailed(taxableIncome, 'ON', { inflationFactor }).surtaxBaseTax;
       let surtaxMult = 1.0;
-      if (baseTax > provData.surtax.threshold1 * inflationFactor) surtaxMult += provData.surtax.rate1;
-      if (baseTax > provData.surtax.threshold2 * inflationFactor) surtaxMult += provData.surtax.rate2;
+      if (surtaxBase > provData.surtax.threshold1 * inflationFactor) surtaxMult += provData.surtax.rate1;
+      if (surtaxBase > provData.surtax.threshold2 * inflationFactor) surtaxMult += provData.surtax.rate2;
       provincialRate = provincialRate * surtaxMult;
     }
   }
@@ -446,8 +522,8 @@ export function getCombinedTaxBrackets(province = 'ON', inflationFactor = 1.0) {
   for (const b of FEDERAL_BRACKETS) {
     if (b.max !== Infinity) cuts.add(Math.round(b.max * inflationFactor));
   }
-  for (const b of provData.brackets) {
-    if (b.max !== Infinity) cuts.add(Math.round(b.max * inflationFactor));
+  for (const b of resolveBracketBounds(provData.brackets, inflationFactor)) {
+    if (b.max !== Infinity) cuts.add(Math.round(b.max));
   }
 
   const sorted = Array.from(cuts).sort((a, b) => a - b);
@@ -484,8 +560,12 @@ export function getMeltdownPresets(province = 'ON') {
 
 /**
  * Optimal Pension Income Splitting (Form T1032 — up to maxPercent, max 50%).
- * Searches split amounts (0% to maxPercent in fine steps) to genuinely minimize
- * combined household tax + OAS clawback, using full income of both spouses.
+ * - Preserves income character separation (rrifIncome vs DB pensionIncome) so recipients
+ *   under age 65 do NOT improperly receive the $2,000 Pension Income Credit on split RRIF
+ *   per ITA s. 118(3)/(7).
+ * - Evaluates both directions (including $2,000 credit-unlocking splits) across critical
+ *   thresholds + fine grid to genuinely minimize household tax + OAS clawback.
+ * - Passes combined Net Family Income for Quebec Line 361 phase-out accuracy.
  */
 export function optimizePensionSplitting(
   p1IncomeObj, p2IncomeObj,
@@ -493,23 +573,43 @@ export function optimizePensionSplitting(
   maxSplitPercent = 0.50
 ) {
   const maxPct = Math.min(0.50, Math.max(0, maxSplitPercent));
-  const p1Eligible = (p1Age >= 65 ? (p1IncomeObj.rrifIncome || 0) : 0) + (p1IncomeObj.pensionIncome || 0);
-  const p2Eligible = (p2Age >= 65 ? (p2IncomeObj.rrifIncome || 0) : 0) + (p2IncomeObj.pensionIncome || 0);
+  // Revenu Québec Schedule Q requires donor to be 65+ for provincial pension splitting;
+  // federally DB pension can split at any age, RRIF at 65+.
+  const isQC = province === 'QC';
+  const p1Eligible = (p1Age >= 65 ? (p1IncomeObj.rrifIncome || 0) : 0)
+    + ((!isQC || p1Age >= 65) ? (p1IncomeObj.pensionIncome || 0) : 0);
+  const p2Eligible = (p2Age >= 65 ? (p2IncomeObj.rrifIncome || 0) : 0)
+    + ((!isQC || p2Age >= 65) ? (p2IncomeObj.pensionIncome || 0) : 0);
 
+  const calcPair = (inc1, inc2) => {
+    if (!isQC) {
+      return [
+        calculateCombinedTax(inc1, province, p1Age, inflationFactor),
+        calculateCombinedTax(inc2, province, p2Age, inflationFactor),
+      ];
+    }
+    // Two-pass for QC Line 361 Net Family Income (converges in 1 pass since net income is invariant to Line 361 credit)
+    const pre1 = calculateCombinedTax(inc1, province, p1Age, inflationFactor);
+    const pre2 = calculateCombinedTax(inc2, province, p2Age, inflationFactor);
+    const famNet = pre1.taxableIncome + pre2.taxableIncome;
+    return [
+      calculateCombinedTax(inc1, province, p1Age, inflationFactor, { familyNetIncome: famNet }),
+      calculateCombinedTax(inc2, province, p2Age, inflationFactor, { familyNetIncome: famNet }),
+    ];
+  };
+
+  const [baseP1Tax, baseP2Tax] = calcPair(p1IncomeObj, p2IncomeObj);
   if (maxPct <= 0 || (p1Eligible <= 0 && p2Eligible <= 0)) {
     return {
-      p1Tax: calculateCombinedTax(p1IncomeObj, province, p1Age, inflationFactor),
-      p2Tax: calculateCombinedTax(p2IncomeObj, province, p2Age, inflationFactor),
+      p1Tax: baseP1Tax,
+      p2Tax: baseP2Tax,
       splitAmount: 0,
       direction: null,
       taxSaved: 0,
     };
   }
 
-  const baseP1Tax = calculateCombinedTax(p1IncomeObj, province, p1Age, inflationFactor);
-  const baseP2Tax = calculateCombinedTax(p2IncomeObj, province, p2Age, inflationFactor);
   const baseTotal = baseP1Tax.totalTax + baseP2Tax.totalTax;
-
   let best = {
     p1Tax: baseP1Tax,
     p2Tax: baseP2Tax,
@@ -518,42 +618,76 @@ export function optimizePensionSplitting(
     direction: null,
   };
 
-  // Helper to evaluate transferring `amt` of eligible pension from donor to recipient
+  // Helper to evaluate transferring `amt` while strictly preserving RRIF vs DB pension type
   const evaluate = (direction, amt) => {
+    if (amt <= 0) return;
     const p1Mod = { ...p1IncomeObj };
     const p2Mod = { ...p2IncomeObj };
     if (direction === 'p1ToP2') {
-      // Deduct from p1 rrifIncome first, then pensionIncome; add to p2 pensionIncome
-      const fromRrif = Math.min(amt, p1Age >= 65 ? (p1Mod.rrifIncome || 0) : 0);
-      const fromPen = amt - fromRrif;
+      const availPen = (!isQC || p1Age >= 65) ? (p1Mod.pensionIncome || 0) : 0;
+      const availRrif = p1Age >= 65 ? (p1Mod.rrifIncome || 0) : 0;
+      // If recipient is < 65, split DB pension first so they legally qualify for Line 31400!
+      let fromPen = 0, fromRrif = 0;
+      if (p2Age < 65) {
+        fromPen = Math.min(amt, availPen);
+        fromRrif = Math.min(amt - fromPen, availRrif);
+      } else {
+        fromRrif = Math.min(amt, availRrif);
+        fromPen = Math.min(amt - fromRrif, availPen);
+      }
       p1Mod.rrifIncome = (p1Mod.rrifIncome || 0) - fromRrif;
       p1Mod.pensionIncome = (p1Mod.pensionIncome || 0) - fromPen;
-      p2Mod.pensionIncome = (p2Mod.pensionIncome || 0) + amt;
+      p2Mod.rrifIncome = (p2Mod.rrifIncome || 0) + fromRrif;
+      p2Mod.pensionIncome = (p2Mod.pensionIncome || 0) + fromPen;
     } else {
-      const fromRrif = Math.min(amt, p2Age >= 65 ? (p2Mod.rrifIncome || 0) : 0);
-      const fromPen = amt - fromRrif;
+      const availPen = (!isQC || p2Age >= 65) ? (p2Mod.pensionIncome || 0) : 0;
+      const availRrif = p2Age >= 65 ? (p2Mod.rrifIncome || 0) : 0;
+      let fromPen = 0, fromRrif = 0;
+      if (p1Age < 65) {
+        fromPen = Math.min(amt, availPen);
+        fromRrif = Math.min(amt - fromPen, availRrif);
+      } else {
+        fromRrif = Math.min(amt, availRrif);
+        fromPen = Math.min(amt - fromRrif, availPen);
+      }
       p2Mod.rrifIncome = (p2Mod.rrifIncome || 0) - fromRrif;
       p2Mod.pensionIncome = (p2Mod.pensionIncome || 0) - fromPen;
-      p1Mod.pensionIncome = (p1Mod.pensionIncome || 0) + amt;
+      p1Mod.rrifIncome = (p1Mod.rrifIncome || 0) + fromRrif;
+      p1Mod.pensionIncome = (p1Mod.pensionIncome || 0) + fromPen;
     }
-    const t1 = calculateCombinedTax(p1Mod, province, p1Age, inflationFactor);
-    const t2 = calculateCombinedTax(p2Mod, province, p2Age, inflationFactor);
+    const [t1, t2] = calcPair(p1Mod, p2Mod);
     const total = t1.totalTax + t2.totalTax;
     if (total < best.totalTax - 0.5) {
       best = { p1Tax: t1, p2Tax: t2, totalTax: total, splitAmount: Math.round(amt), direction };
     }
   };
 
-  // Coarse + fine search (10 steps = 5% increments up to maxPct)
-  const steps = 10;
-  if (p1Eligible > 0 && baseP1Tax.netIncomeForOAS >= baseP2Tax.netIncomeForOAS) {
-    for (let i = 1; i <= steps; i++) {
-      evaluate('p1ToP2', p1Eligible * (maxPct * i / steps));
+  const buildCandidates = (eligible, donorNet, recipNet) => {
+    const cap = eligible * maxPct;
+    const set = new Set();
+    const steps = 25;
+    for (let i = 1; i <= steps; i++) set.add(cap * i / steps);
+    // Critical inflection points: $2,000 Pension Credit unlock, exact equalization, OAS threshold, Age Credit threshold
+    const addClamped = (v) => { if (v > 0 && v <= cap) set.add(v); };
+    addClamped(PENSION_INCOME_CREDIT_AMOUNT);
+    addClamped((donorNet - recipNet) / 2);
+    const oasLine = OAS.clawbackThreshold * inflationFactor;
+    addClamped(donorNet - oasLine);
+    addClamped(oasLine - recipNet);
+    const ageLine = AGE_CREDIT.incomeThreshold * inflationFactor;
+    addClamped(donorNet - ageLine);
+    addClamped(ageLine - recipNet);
+    return Array.from(set);
+  };
+
+  if (p1Eligible > 0) {
+    for (const amt of buildCandidates(p1Eligible, baseP1Tax.netIncomeForOAS, baseP2Tax.netIncomeForOAS)) {
+      evaluate('p1ToP2', amt);
     }
   }
-  if (p2Eligible > 0 && baseP2Tax.netIncomeForOAS >= baseP1Tax.netIncomeForOAS) {
-    for (let i = 1; i <= steps; i++) {
-      evaluate('p2ToP1', p2Eligible * (maxPct * i / steps));
+  if (p2Eligible > 0) {
+    for (const amt of buildCandidates(p2Eligible, baseP2Tax.netIncomeForOAS, baseP1Tax.netIncomeForOAS)) {
+      evaluate('p2ToP1', amt);
     }
   }
 
