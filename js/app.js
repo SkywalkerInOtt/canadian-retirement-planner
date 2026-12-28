@@ -13,7 +13,7 @@ import {
   saveDraftToLocalStorage,
   loadDraftFromLocalStorage,
   clearDraftFromLocalStorage,
-} from './dataManager.js?v=2.10';
+} from './dataManager.js?v=2.11';
 import {
   PROVINCE_LIST,
   PROVINCIAL_BRACKETS,
@@ -32,12 +32,12 @@ import {
   realToNominalPct,
   TAX_YEAR,
   DEFAULTS,
-} from './constants.js?v=2.10';
-import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.10';
-import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.10';
-import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.10';
-import { runProjection } from './retirementEngine.js?v=2.10';
-import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.10';
+} from './constants.js?v=2.11';
+import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.11';
+import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.11';
+import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.11';
+import { runProjection } from './retirementEngine.js?v=2.11';
+import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.11';
 
 // ─── Application State ────────────────────────────────────────────────────────
 let planData = null;
@@ -72,6 +72,7 @@ document.addEventListener('DOMContentLoaded', () => {
   bindStageEvents();
   bindDrawerEvents();
   bindGlobalDragDrop();
+  initTooltips();
 
   applyStaticTranslations();
   syncAllInputsFromPlan();
@@ -1767,4 +1768,107 @@ function showToast(msg, type = 'info') {
   el.textContent = msg;
   container.appendChild(el);
   setTimeout(() => el.remove(), 3500);
+}
+
+// ─── Contextual Help Tooltips (?) ─────────────────────────────────────────────
+function initTooltips() {
+  const tipEl = document.getElementById('global-tooltip');
+  if (!tipEl) return;
+
+  let activeBtn = null;
+  let pinnedByClick = false;
+
+  const positionTooltip = (btn) => {
+    const rect = btn.getBoundingClientRect();
+    tipEl.style.left = '0px';
+    tipEl.style.top = '0px';
+    const tw = tipEl.offsetWidth || 260;
+    const th = tipEl.offsetHeight || 60;
+    const pad = 10;
+
+    let left = rect.left + rect.width / 2 - tw / 2;
+    left = Math.max(pad, Math.min(left, window.innerWidth - tw - pad));
+
+    let top = rect.top - th - 8;
+    if (top < pad) {
+      top = rect.bottom + 8;
+    }
+    if (top + th > window.innerHeight - pad) {
+      top = Math.max(pad, window.innerHeight - th - pad);
+    }
+
+    tipEl.style.left = `${Math.round(left)}px`;
+    tipEl.style.top = `${Math.round(top)}px`;
+  };
+
+  const showTip = (btn) => {
+    const key = btn?.dataset?.tip;
+    if (!key) return;
+    const text = t(key);
+    if (!text) return;
+    activeBtn = btn;
+    tipEl.textContent = text;
+    positionTooltip(btn);
+    tipEl.classList.add('visible');
+  };
+
+  const hideTip = () => {
+    activeBtn = null;
+    pinnedByClick = false;
+    tipEl.classList.remove('visible');
+  };
+
+  document.addEventListener('mouseover', (e) => {
+    const btn = e.target.closest('.info-tip[data-tip]');
+    if (btn && activeBtn !== btn) {
+      pinnedByClick = false;
+      showTip(btn);
+    }
+  });
+
+  document.addEventListener('mouseout', (e) => {
+    const btn = e.target.closest('.info-tip[data-tip]');
+    if (btn && btn === activeBtn && !pinnedByClick) {
+      const related = e.relatedTarget;
+      if (!related || !btn.contains(related)) hideTip();
+    }
+  });
+
+  document.addEventListener('focusin', (e) => {
+    const btn = e.target.closest('.info-tip[data-tip]');
+    if (btn) showTip(btn);
+  });
+
+  document.addEventListener('focusout', (e) => {
+    const btn = e.target.closest('.info-tip[data-tip]');
+    if (btn && btn === activeBtn && !pinnedByClick) hideTip();
+  });
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.info-tip[data-tip]');
+    if (btn) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (activeBtn === btn && pinnedByClick) {
+        hideTip();
+      } else {
+        pinnedByClick = true;
+        showTip(btn);
+      }
+      return;
+    }
+    if (activeBtn) hideTip();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && activeBtn) hideTip();
+  });
+
+  window.addEventListener('scroll', () => {
+    if (activeBtn) hideTip();
+  }, true);
+
+  window.addEventListener('resize', () => {
+    if (activeBtn) positionTooltip(activeBtn);
+  });
 }

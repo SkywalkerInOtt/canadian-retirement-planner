@@ -365,6 +365,71 @@ body {
   gap: 6px;
 }
 
+.label-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* Contextual Help Tooltip Button (?) */
+.info-tip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+  padding: 0;
+  flex-shrink: 0;
+  transition: all 140ms ease;
+  font-family: inherit;
+}
+
+.info-tip:hover,
+.info-tip:focus {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+  outline: none;
+}
+
+/* Global Floating Popover Tooltip (never clipped by overflow containers) */
+.global-tooltip {
+  position: fixed;
+  z-index: 300;
+  max-width: 290px;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  background: var(--text-primary);
+  color: var(--bg-surface);
+  font-size: 0.76rem;
+  line-height: 1.5;
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 130ms ease, transform 130ms ease;
+}
+
+.global-tooltip.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+[data-theme="dark"] .global-tooltip {
+  background: #1e293b;
+  color: #f1f5f9;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+}
+
 .field label .label-hint {
   font-weight: 600;
   color: var(--primary);
@@ -399,6 +464,9 @@ body {
 }
 
 .field-subhead {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;

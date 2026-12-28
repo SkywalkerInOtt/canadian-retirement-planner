@@ -12,9 +12,10 @@
 
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍁</text></svg>" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
-  <link rel="stylesheet" href="css/styles.css?v=2.10" />
+  <link rel="stylesheet" href="css/styles.css?v=2.11" />
 </head>
 <body>
+  <div id="global-tooltip" class="global-tooltip" role="tooltip"></div>
   <div id="toast-container"></div>
   <input type="file" id="file-input" accept=".json" class="hidden" />
 
@@ -40,14 +41,20 @@
         <button id="toggle-single" type="button" data-i18n="toggleSingle">Single</button>
         <button id="toggle-couple" type="button" class="active" data-i18n="toggleCouple">Couple</button>
       </div>
-      <div class="segmented" role="group" aria-label="Dollar Display Mode">
-        <button id="toggle-real" type="button" class="active" data-i18n="toggleReal" data-i18n-title="toggleRealTitle">Today's $</button>
-        <button id="toggle-nominal" type="button" data-i18n="toggleNominal" data-i18n-title="toggleNominalTitle">Future $</button>
-      </div>
+      <span class="label-left">
+        <div class="segmented" role="group" aria-label="Dollar Display Mode">
+          <button id="toggle-real" type="button" class="active" data-i18n="toggleReal" data-i18n-title="toggleRealTitle">Today's $</button>
+          <button id="toggle-nominal" type="button" data-i18n="toggleNominal" data-i18n-title="toggleNominalTitle">Future $</button>
+        </div>
+        <button type="button" class="info-tip" data-tip="tipDollarMode" aria-label="Info">?</button>
+      </span>
     </div>
 
     <div class="header-actions">
-      <button id="btn-pin-baseline" class="btn btn-pin" type="button" data-i18n="btnCompare">📌 Compare</button>
+      <span class="label-left">
+        <button id="btn-pin-baseline" class="btn btn-pin" type="button" data-i18n="btnCompare">📌 Compare</button>
+        <button type="button" class="info-tip" data-tip="tipCompare" aria-label="Info">?</button>
+      </span>
       <button id="btn-demo" class="btn" type="button" data-i18n="btnDemo">Demo</button>
       <button id="btn-load" class="btn" type="button" data-i18n="btnImport">Import</button>
       <button id="btn-save" class="btn btn-primary" type="button" data-i18n="btnExport">Export</button>
@@ -81,18 +88,22 @@
         <div class="acc-body">
           <div class="field-row">
             <div class="field">
-              <label for="settings-province" data-i18n="province">Province</label>
+              <label for="settings-province">
+                <span class="label-left"><span data-i18n="province">Province</span><button type="button" class="info-tip" data-tip="tipProvince" aria-label="Info">?</button></span>
+              </label>
               <select id="settings-province" class="province-select"></select>
             </div>
             <div class="field">
-              <label for="settings-end-age" data-i18n="planUntilAge">Plan Until Age</label>
+              <label for="settings-end-age">
+                <span class="label-left"><span data-i18n="planUntilAge">Plan Until Age</span><button type="button" class="info-tip" data-tip="tipPlanAge" aria-label="Info">?</button></span>
+              </label>
               <input type="number" id="settings-end-age" value="95" min="70" max="105" step="1" />
             </div>
           </div>
 
           <div class="field">
             <label for="settings-target-spending">
-              <span data-i18n="targetSpendingLabel">Target After-Tax Spending (Today's $/yr)</span>
+              <span class="label-left"><span data-i18n="targetSpendingLabel">Target After-Tax Spending (Today's $/yr)</span><button type="button" class="info-tip" data-tip="tipSpending" aria-label="Info">?</button></span>
               <span id="spending-monthly-hint" class="label-hint mono">$5,000/mo</span>
             </label>
             <input type="number" id="settings-target-spending" value="60000" min="0" step="2000" />
@@ -100,11 +111,15 @@
 
           <div class="field-row">
             <div class="field">
-              <label for="settings-inflation" data-i18n="inflationLabel">Expected Inflation (%)</label>
+              <label for="settings-inflation">
+                <span class="label-left"><span data-i18n="inflationLabel">Expected Inflation (%)</span><button type="button" class="info-tip" data-tip="tipInflation" aria-label="Info">?</button></span>
+              </label>
               <input type="number" id="settings-inflation" value="2" min="0" max="8" step="0.25" />
             </div>
             <div class="field">
-              <label for="settings-return-mode" data-i18n="returnModeLabel">Return Input Mode</label>
+              <label for="settings-return-mode">
+                <span class="label-left"><span data-i18n="returnModeLabel">Return Input Mode</span><button type="button" class="info-tip" data-tip="tipReturnMode" aria-label="Info">?</button></span>
+              </label>
               <select id="settings-return-mode">
                 <option value="nominal" data-i18n="retModeNominal">Nominal (Fixed %)</option>
                 <option value="real" data-i18n="retModeReal">Real (Inflation + %)</option>
@@ -122,7 +137,7 @@
             </div>
             <div class="field">
               <label for="active-dob">
-                <span data-i18n="dob">Date of Birth</span>
+                <span class="label-left"><span data-i18n="dob">Date of Birth</span><button type="button" class="info-tip" data-tip="tipDob" aria-label="Info">?</button></span>
                 <span id="active-age-badge" class="label-hint"></span>
               </label>
               <input type="date" id="active-dob" />
@@ -131,7 +146,7 @@
 
           <div class="field">
             <label for="active-retirement-age">
-              <span data-i18n="retireAge">Target Retirement Age</span>
+              <span class="label-left"><span data-i18n="retireAge">Target Retirement Age</span><button type="button" class="info-tip" data-tip="tipRetireAge" aria-label="Info">?</button></span>
               <span id="active-retirement-age-val" class="label-hint mono">65</span>
             </label>
             <div class="slider-wrap">
@@ -141,11 +156,15 @@
 
           <div class="field-row">
             <div class="field">
-              <label for="active-employment-income" data-i18n="salary">Annual Salary ($)</label>
+              <label for="active-employment-income">
+                <span class="label-left"><span data-i18n="salary">Annual Salary ($)</span><button type="button" class="info-tip" data-tip="tipSalary" aria-label="Info">?</button></span>
+              </label>
               <input type="number" id="active-employment-income" value="0" min="0" step="5000" />
             </div>
             <div class="field">
-              <label for="active-wage-growth" data-i18n="wageGrowth">Wage Growth (%)</label>
+              <label for="active-wage-growth">
+                <span class="label-left"><span data-i18n="wageGrowth">Wage Growth (%)</span><button type="button" class="info-tip" data-tip="tipWageGrowth" aria-label="Info">?</button></span>
+              </label>
               <input type="number" id="active-wage-growth" value="2" min="0" max="10" step="0.5" />
             </div>
           </div>
@@ -162,22 +181,28 @@
           <div class="field-subhead" data-i18n="subRRSP">RRSP &amp; Spousal RRSP</div>
           <div class="field-row">
             <div class="field">
-              <label for="active-rrsp-balance" data-i18n="personalRRSP">Personal RRSP ($)</label>
+              <label for="active-rrsp-balance">
+                <span class="label-left"><span data-i18n="personalRRSP">Personal RRSP ($)</span><button type="button" class="info-tip" data-tip="tipPersonalRRSP" aria-label="Info">?</button></span>
+              </label>
               <input type="number" id="active-rrsp-balance" value="0" min="0" step="5000" />
             </div>
             <div class="field">
-              <label for="active-spousal-rrsp-balance" data-i18n="spousalRRSP" data-i18n-title="spousalRRSPTitle">Spousal RRSP ($)</label>
+              <label for="active-spousal-rrsp-balance">
+                <span class="label-left"><span data-i18n="spousalRRSP">Spousal RRSP ($)</span><button type="button" class="info-tip" data-tip="tipSpousalRRSP" aria-label="Info">?</button></span>
+              </label>
               <input type="number" id="active-spousal-rrsp-balance" value="0" min="0" step="5000" />
             </div>
           </div>
           <div class="field-row">
             <div class="field">
-              <label for="active-rrsp-contribution" data-i18n="annualContrib">Annual Contrib. ($)</label>
+              <label for="active-rrsp-contribution">
+                <span class="label-left"><span data-i18n="annualContrib">Annual Contrib. ($)</span><button type="button" class="info-tip" data-tip="tipRRSPContrib" aria-label="Info">?</button></span>
+              </label>
               <input type="number" id="active-rrsp-contribution" value="0" min="0" step="1000" />
             </div>
             <div class="field">
               <label for="active-rrsp-return">
-                <span data-i18n="returnRate">Return (% / yr)</span>
+                <span class="label-left"><span data-i18n="returnRate">Return (% / yr)</span><button type="button" class="info-tip" data-tip="tipReturnRate" aria-label="Info">?</button></span>
                 <span id="badge-rrsp-return" class="label-hint mono"></span>
               </label>
               <input type="number" id="active-rrsp-return" value="6" min="-2" max="15" step="0.1" />
@@ -186,27 +211,34 @@
           <label class="check-row" id="rrif-spouse-age-wrap">
             <input type="checkbox" id="active-use-spouse-age-rrif" />
             <span data-i18n="useSpouseAgeRRIF">Use younger spouse's age for RRIF minimum</span>
+            <button type="button" class="info-tip" data-tip="tipRRIFSpouseAge" aria-label="Info">?</button>
           </label>
 
           <div class="field-subhead" data-i18n="subTFSA">TFSA (Tax-Free)</div>
           <div class="field-row">
             <div class="field">
-              <label for="active-tfsa-balance" data-i18n="tfsaBalance">TFSA Balance ($)</label>
+              <label for="active-tfsa-balance">
+                <span class="label-left"><span data-i18n="tfsaBalance">TFSA Balance ($)</span><button type="button" class="info-tip" data-tip="tipTFSABalance" aria-label="Info">?</button></span>
+              </label>
               <input type="number" id="active-tfsa-balance" value="0" min="0" step="5000" />
             </div>
             <div class="field">
-              <label for="active-tfsa-contribution" data-i18n="annualContrib">Annual Contrib. ($)</label>
+              <label for="active-tfsa-contribution">
+                <span class="label-left"><span data-i18n="annualContrib">Annual Contrib. ($)</span><button type="button" class="info-tip" data-tip="tipTFSAContrib" aria-label="Info">?</button></span>
+              </label>
               <input type="number" id="active-tfsa-contribution" value="0" min="0" step="500" />
             </div>
           </div>
           <div class="field-row">
             <div class="field">
-              <label for="active-tfsa-room" data-i18n="tfsaRoom" data-i18n-title="tfsaRoomTitle">Unused Room ($)</label>
+              <label for="active-tfsa-room">
+                <span class="label-left"><span data-i18n="tfsaRoom">Unused Room ($)</span><button type="button" class="info-tip" data-tip="tipTFSARoom" aria-label="Info">?</button></span>
+              </label>
               <input type="number" id="active-tfsa-room" value="7000" min="0" step="500" />
             </div>
             <div class="field">
               <label for="active-tfsa-return">
-                <span data-i18n="returnRate">Return (% / yr)</span>
+                <span class="label-left"><span data-i18n="returnRate">Return (% / yr)</span><button type="button" class="info-tip" data-tip="tipReturnRate" aria-label="Info">?</button></span>
                 <span id="badge-tfsa-return" class="label-hint mono"></span>
               </label>
               <input type="number" id="active-tfsa-return" value="6" min="-2" max="15" step="0.1" />
@@ -220,22 +252,28 @@
           </div>
           <div class="field-row">
             <div class="field">
-              <label for="active-nonreg-balance" data-i18n="marketValue">Market Value ($)</label>
+              <label for="active-nonreg-balance">
+                <span class="label-left"><span data-i18n="marketValue">Market Value ($)</span><button type="button" class="info-tip" data-tip="tipNonRegBal" aria-label="Info">?</button></span>
+              </label>
               <input type="number" id="active-nonreg-balance" value="0" min="0" step="5000" />
             </div>
             <div class="field">
-              <label for="active-nonreg-acb" data-i18n="costBaseACB" data-i18n-title="costBaseTitle">Cost Base / ACB ($)</label>
+              <label for="active-nonreg-acb">
+                <span class="label-left"><span data-i18n="costBaseACB">Cost Base / ACB ($)</span><button type="button" class="info-tip" data-tip="tipNonRegACB" aria-label="Info">?</button></span>
+              </label>
               <input type="number" id="active-nonreg-acb" value="0" min="0" step="5000" />
             </div>
           </div>
           <div class="field-row">
             <div class="field">
-              <label for="active-nonreg-contribution" data-i18n="annualContrib">Annual Contrib. ($)</label>
+              <label for="active-nonreg-contribution">
+                <span class="label-left"><span data-i18n="annualContrib">Annual Contrib. ($)</span><button type="button" class="info-tip" data-tip="tipNonRegContrib" aria-label="Info">?</button></span>
+              </label>
               <input type="number" id="active-nonreg-contribution" value="0" min="0" step="1000" />
             </div>
             <div class="field">
               <label for="active-nonreg-return">
-                <span data-i18n="returnRate">Return (% / yr)</span>
+                <span class="label-left"><span data-i18n="returnRate">Return (% / yr)</span><button type="button" class="info-tip" data-tip="tipReturnRate" aria-label="Info">?</button></span>
                 <span id="badge-nonreg-return" class="label-hint mono"></span>
               </label>
               <input type="number" id="active-nonreg-return" value="5" min="-2" max="15" step="0.1" />
@@ -246,21 +284,29 @@
             <summary data-i18n="advNonRegSummary">Advanced: Non-Reg Return Mix (%)</summary>
             <div class="field-row">
               <div class="field">
-                <label for="active-nonreg-interest-pct" data-i18n="interestPct">Interest (%)</label>
+                <label for="active-nonreg-interest-pct">
+                  <span class="label-left"><span data-i18n="interestPct">Interest (%)</span><button type="button" class="info-tip" data-tip="tipInterestPct" aria-label="Info">?</button></span>
+                </label>
                 <input type="number" id="active-nonreg-interest-pct" value="20" min="0" max="100" step="5" />
               </div>
               <div class="field">
-                <label for="active-nonreg-eligible-div-pct" data-i18n="eligDivPct">Eligible Div. (%)</label>
+                <label for="active-nonreg-eligible-div-pct">
+                  <span class="label-left"><span data-i18n="eligDivPct">Eligible Div. (%)</span><button type="button" class="info-tip" data-tip="tipEligDivPct" aria-label="Info">?</button></span>
+                </label>
                 <input type="number" id="active-nonreg-eligible-div-pct" value="30" min="0" max="100" step="5" />
               </div>
             </div>
             <div class="field-row">
               <div class="field">
-                <label for="active-nonreg-noneligible-div-pct" data-i18n="nonEligDivPct">Non-Elig. Div. (%)</label>
+                <label for="active-nonreg-noneligible-div-pct">
+                  <span class="label-left"><span data-i18n="nonEligDivPct">Non-Elig. Div. (%)</span><button type="button" class="info-tip" data-tip="tipNonEligDivPct" aria-label="Info">?</button></span>
+                </label>
                 <input type="number" id="active-nonreg-noneligible-div-pct" value="0" min="0" max="100" step="5" />
               </div>
               <div class="field">
-                <label for="active-nonreg-capgains-pct" data-i18n="capGainsPct">Deferred Cap Gains (%)</label>
+                <label for="active-nonreg-capgains-pct">
+                  <span class="label-left"><span data-i18n="capGainsPct">Deferred Cap Gains (%)</span><button type="button" class="info-tip" data-tip="tipCapGainsPct" aria-label="Info">?</button></span>
+                </label>
                 <input type="number" id="active-nonreg-capgains-pct" value="50" min="0" max="100" step="5" />
               </div>
             </div>
@@ -279,14 +325,14 @@
           <div class="field-subhead" data-i18n="subCPP">Canada Pension Plan (CPP)</div>
           <div class="field">
             <label for="active-cpp-start-age">
-              <span data-i18n="cppStartAge">Start Age (60–70)</span>
+              <span class="label-left"><span data-i18n="cppStartAge">Start Age (60–70)</span><button type="button" class="info-tip" data-tip="tipCPPStart" aria-label="Info">?</button></span>
               <span id="active-cpp-start-val" class="label-hint mono">65</span>
             </label>
             <input type="range" id="active-cpp-start-age" min="60" max="70" value="65" />
           </div>
           <div class="field">
             <label for="active-cpp-percent-max">
-              <span data-i18n="cppPctMax">% of Max CPP (2026 max $1,508/mo)</span>
+              <span class="label-left"><span data-i18n="cppPctMax">% of Max CPP (2026 max $1,508/mo)</span><button type="button" class="info-tip" data-tip="tipCPPPct" aria-label="Info">?</button></span>
               <span id="active-cpp-pct-val" class="label-hint mono">60%</span>
             </label>
             <input type="range" id="active-cpp-percent-max" min="0" max="100" value="60" step="5" />
@@ -296,14 +342,14 @@
           <div class="field-subhead" data-i18n="subOAS">Old Age Security (OAS)</div>
           <div class="field">
             <label for="active-oas-start-age">
-              <span data-i18n="oasStartAge">Start Age (65–70)</span>
+              <span class="label-left"><span data-i18n="oasStartAge">Start Age (65–70)</span><button type="button" class="info-tip" data-tip="tipOASStart" aria-label="Info">?</button></span>
               <span id="active-oas-start-val" class="label-hint mono">65</span>
             </label>
             <input type="range" id="active-oas-start-age" min="65" max="70" value="65" />
           </div>
           <div class="field">
             <label for="active-oas-years-canada">
-              <span data-i18n="oasYears">Years in Canada (after 18)</span>
+              <span class="label-left"><span data-i18n="oasYears">Years in Canada (after 18)</span><button type="button" class="info-tip" data-tip="tipOASYears" aria-label="Info">?</button></span>
               <span id="active-oas-years-val" class="label-hint mono">40 yrs</span>
             </label>
             <input type="range" id="active-oas-years-canada" min="0" max="40" value="40" />
@@ -321,7 +367,9 @@
         <div class="acc-body">
           <div class="field-subhead" data-i18n="subMeltdown">RRSP Meltdown (Pre-OAS Gap Years)</div>
           <div class="field">
-            <label for="settings-meltdown-mode" data-i18n="meltdownStrategy">Auto-Meltdown Strategy</label>
+            <label for="settings-meltdown-mode">
+              <span class="label-left"><span data-i18n="meltdownStrategy">Auto-Meltdown Strategy</span><button type="button" class="info-tip" data-tip="tipMeltdown" aria-label="Info">?</button></span>
+            </label>
             <select id="settings-meltdown-mode">
               <option value="off" data-i18n="meltOff">Off (Withdraw only what's needed)</option>
               <option value="lowest_bracket" data-i18n="meltLowest">Fill Lowest Combined Bracket (Auto)</option>
@@ -344,6 +392,7 @@
           <label class="check-row">
             <input type="checkbox" id="settings-pension-splitting" checked />
             <span data-i18n="enableSplitting">Auto-optimize eligible pension/RRIF split</span>
+            <button type="button" class="info-tip" data-tip="tipSplitting" aria-label="Info">?</button>
           </label>
           <div class="field">
             <label for="settings-split-percent">
@@ -353,11 +402,17 @@
             <input type="range" id="settings-split-percent" min="0" max="50" value="50" step="5" />
           </div>
 
-          <div class="field-subhead" data-i18n="subOtherIncome">Other Income / DB Pensions</div>
+          <div class="field-subhead">
+            <span data-i18n="subOtherIncome">Other Income / DB Pensions</span>
+            <button type="button" class="info-tip" data-tip="tipOtherIncome" aria-label="Info">?</button>
+          </div>
           <div id="other-income-container"></div>
           <button type="button" id="btn-add-other-income" class="btn btn-sm" style="width:100%;" data-i18n="btnAddOther">+ Add Pension / Other Income</button>
 
-          <div class="field-subhead" data-i18n="subRental">Rental Properties</div>
+          <div class="field-subhead">
+            <span data-i18n="subRental">Rental Properties</span>
+            <button type="button" class="info-tip" data-tip="tipRental" aria-label="Info">?</button>
+          </div>
           <div id="rental-properties-container"></div>
           <button type="button" id="btn-add-rental" class="btn btn-sm" style="width:100%; margin-bottom:10px;" data-i18n="btnAddRental">+ Add Rental Property</button>
           <div id="rental-rates-wrap" class="field-row hidden">
@@ -381,7 +436,7 @@
       <div class="kpi-grid">
         <div class="kpi-card">
           <div class="kpi-label">
-            <span data-i18n="kpiSustainability">Sustainability</span>
+            <span class="label-left"><span data-i18n="kpiSustainability">Sustainability</span><button type="button" class="info-tip" data-tip="tipKpiSustain" aria-label="Info">?</button></span>
             <span id="kpi-health-pill" class="pill pill-good">On Track</span>
           </div>
           <div id="kpi-lasts" class="kpi-value good">Age 95+</div>
@@ -391,7 +446,7 @@
 
         <div class="kpi-card">
           <div class="kpi-label">
-            <span data-i18n="kpiCashFlow">Retirement Cash Flow</span>
+            <span class="label-left"><span data-i18n="kpiCashFlow">Retirement Cash Flow</span><button type="button" class="info-tip" data-tip="tipKpiCashflow" aria-label="Info">?</button></span>
             <span class="pill pill-info" id="kpi-dollar-tag">2026 $</span>
           </div>
           <div id="kpi-monthly-spend" class="kpi-value">$0/mo</div>
@@ -401,7 +456,7 @@
 
         <div class="kpi-card">
           <div class="kpi-label">
-            <span data-i18n="kpiLifetimeTax">Lifetime Taxes Paid</span>
+            <span class="label-left"><span data-i18n="kpiLifetimeTax">Lifetime Taxes Paid</span><button type="button" class="info-tip" data-tip="tipKpiTax" aria-label="Info">?</button></span>
             <span id="kpi-avg-rate-pill" class="pill pill-muted">0% avg</span>
           </div>
           <div id="kpi-total-tax" class="kpi-value">$0</div>
@@ -411,7 +466,7 @@
 
         <div class="kpi-card">
           <div class="kpi-label">
-            <span data-i18n="kpiEstate">After-Tax Estate</span>
+            <span class="label-left"><span data-i18n="kpiEstate">After-Tax Estate</span><button type="button" class="info-tip" data-tip="tipKpiEstate" aria-label="Info">?</button></span>
             <span id="kpi-estate-age-pill" class="pill pill-muted">Age 95</span>
           </div>
           <div id="kpi-aftertax-estate" class="kpi-value">$0</div>
@@ -566,6 +621,6 @@
     <div id="drawer-body" class="drawer-body"></div>
   </aside>
 
-  <script type="module" src="js/app.js?v=2.10"></script>
+  <script type="module" src="js/app.js?v=2.11"></script>
 </body>
 </html>
