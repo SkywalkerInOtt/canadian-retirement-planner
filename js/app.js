@@ -13,7 +13,7 @@ import {
   saveDraftToLocalStorage,
   loadDraftFromLocalStorage,
   clearDraftFromLocalStorage,
-} from './dataManager.js?v=2.8';
+} from './dataManager.js?v=2.9';
 import {
   PROVINCE_LIST,
   PROVINCIAL_BRACKETS,
@@ -32,12 +32,12 @@ import {
   realToNominalPct,
   TAX_YEAR,
   DEFAULTS,
-} from './constants.js?v=2.8';
-import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.8';
-import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.8';
-import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.8';
-import { runProjection } from './retirementEngine.js?v=2.8';
-import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.8';
+} from './constants.js?v=2.9';
+import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.9';
+import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.9';
+import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.9';
+import { runProjection } from './retirementEngine.js?v=2.9';
+import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.9';
 
 // ─── Application State ────────────────────────────────────────────────────────
 let planData = null;
@@ -696,8 +696,7 @@ function updateReturnBadges() {
     const r = Number(rateVal) || 0;
     if (mode === 'nominal') {
       const realVal = nominalToRealPct(r, inf);
-      const sign = realVal >= 0 ? '+' : '';
-      el.textContent = t('badgeRealPrefix', { val: `${sign}${realVal.toFixed(1)}` });
+      el.textContent = t('badgeRealPrefix', { val: realVal.toFixed(1) });
       el.style.color = realVal < 0 ? 'var(--danger)' : (realVal <= 1.2 ? 'var(--warning)' : 'var(--success)');
     } else {
       const nomVal = realToNominalPct(r, inf);
@@ -1681,11 +1680,11 @@ function renderMethodology() {
           <thead><tr><th>${t('methFPAssetCol')}</th><th class="num">${t('methFPNomCol')}</th><th class="num">${t('methFPRealCol')}</th></tr></thead>
           <tbody>
             <tr><td>${t('methFPInflation')}</td><td class="num mono"><strong>${FP_CANADA_2026.inflation.toFixed(1)}%</strong></td><td class="num mono">–</td></tr>
-            <tr><td>${t('methFPCash')}</td><td class="num mono">${FP_CANADA_2026.cash.toFixed(1)}%</td><td class="num mono">+${nominalToRealPct(FP_CANADA_2026.cash, FP_CANADA_2026.inflation).toFixed(1)}%</td></tr>
-            <tr><td>${t('methFPBonds')}</td><td class="num mono">${FP_CANADA_2026.fixedIncome.toFixed(1)}%</td><td class="num mono">+${nominalToRealPct(FP_CANADA_2026.fixedIncome, FP_CANADA_2026.inflation).toFixed(1)}%</td></tr>
-            <tr><td>${t('methFPCanEq')}</td><td class="num mono"><strong>${FP_CANADA_2026.canadianEquity.toFixed(1)}%</strong></td><td class="num mono">+${nominalToRealPct(FP_CANADA_2026.canadianEquity, FP_CANADA_2026.inflation).toFixed(1)}%</td></tr>
-            <tr><td>${t('methFPUSEq')}</td><td class="num mono"><strong>${FP_CANADA_2026.usEquity.toFixed(1)}%</strong></td><td class="num mono">+${nominalToRealPct(FP_CANADA_2026.usEquity, FP_CANADA_2026.inflation).toFixed(1)}%</td></tr>
-            <tr><td>${t('methFPIntlEq')}</td><td class="num mono"><strong>${FP_CANADA_2026.intlEquity.toFixed(1)}%</strong></td><td class="num mono">+${nominalToRealPct(FP_CANADA_2026.intlEquity, FP_CANADA_2026.inflation).toFixed(1)}%</td></tr>
+            <tr><td>${t('methFPCash')}</td><td class="num mono">${FP_CANADA_2026.cash.toFixed(1)}%</td><td class="num mono">${nominalToRealPct(FP_CANADA_2026.cash, FP_CANADA_2026.inflation).toFixed(1)}%</td></tr>
+            <tr><td>${t('methFPBonds')}</td><td class="num mono">${FP_CANADA_2026.fixedIncome.toFixed(1)}%</td><td class="num mono">${nominalToRealPct(FP_CANADA_2026.fixedIncome, FP_CANADA_2026.inflation).toFixed(1)}%</td></tr>
+            <tr><td>${t('methFPCanEq')}</td><td class="num mono"><strong>${FP_CANADA_2026.canadianEquity.toFixed(1)}%</strong></td><td class="num mono">${nominalToRealPct(FP_CANADA_2026.canadianEquity, FP_CANADA_2026.inflation).toFixed(1)}%</td></tr>
+            <tr><td>${t('methFPUSEq')}</td><td class="num mono"><strong>${FP_CANADA_2026.usEquity.toFixed(1)}%</strong></td><td class="num mono">${nominalToRealPct(FP_CANADA_2026.usEquity, FP_CANADA_2026.inflation).toFixed(1)}%</td></tr>
+            <tr><td>${t('methFPIntlEq')}</td><td class="num mono"><strong>${FP_CANADA_2026.intlEquity.toFixed(1)}%</strong></td><td class="num mono">${nominalToRealPct(FP_CANADA_2026.intlEquity, FP_CANADA_2026.inflation).toFixed(1)}%</td></tr>
           </tbody>
         </table>
         <p class="field-help">${t('methFPFoot')}</p>
