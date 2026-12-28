@@ -149,8 +149,12 @@ export function projectNonRegistered(balance, acb, contribution, withdrawal, ret
  */
 export function suggestWithdrawalOrder(
   amountNeeded, balances, otherTaxableIncome,
-  rrifMinWithdrawal = 0, receivingOAS = false, oasClawbackThreshold = 95323
+  rrifMinWithdrawal = 0, receivingOAS = false, oasClawbackThreshold = 95323,
+  options = {}
 ) {
+  const includeTFSA = options.includeTFSA !== false;
+  const allowAboveClawbackRRSP = options.allowAboveClawbackRRSP !== false;
+
   const withdrawals = {
     rrif: 0,
     rrsp: 0,
@@ -205,13 +209,13 @@ export function suggestWithdrawalOrder(
     if (remaining <= 0) return withdrawals;
 
     // TFSA (0% tax, $0 OAS impact)
-    if (balances.tfsa > 0) {
+    if (includeTFSA && balances.tfsa > 0) {
       const tfsaWithdrawal = Math.min(remaining, balances.tfsa);
       withdrawals.tfsa = tfsaWithdrawal;
       remaining -= tfsaWithdrawal;
     }
 
-    if (remaining <= 0) return withdrawals;
+    if (remaining <= 0 || !allowAboveClawbackRRSP) return withdrawals;
 
     // Last resort: additional RRIF / RRSP above clawback threshold
     const rrifStillAvailable = Math.max(0, balances.rrif - withdrawals.rrif);
@@ -228,19 +232,19 @@ export function suggestWithdrawalOrder(
     }
   } else {
     // ── PRE-OAS or ALREADY ABOVE CLAWBACK ──
-    const rrifAvailable = Math.max(0, balances.rrif - withdrawals.rrif);
-    if (rrifAvailable > 0) {
-      const rrifExtra = Math.min(remaining, rrifAvailable);
-      withdrawals.rrif += rrifExtra;
-      remaining -= rrifExtra;
-    }
+    if (!receivingOAS || allowAboveClawbackRRSP) {
+      const rrifAvailable = Math.max(0, balances.rrif - withdrawals.rrif);
+      if (rrifAvailable > 0) {
+        const rrifExtra = Math.min(remaining, rrifAvailable);
+        withdrawals.rrif += rrifExtra;
+        remaining -= rrifExtra;
+      }
 
-    if (remaining <= 0) return withdrawals;
-
-    if (balances.rrsp > 0) {
-      const rrspWithdrawal = Math.min(remaining, balances.rrsp);
-      withdrawals.rrsp = rrspWithdrawal;
-      remaining -= rrspWithdrawal;
+      if (remaining > 0 && balances.rrsp > 0) {
+        const rrspWithdrawal = Math.min(remaining, balances.rrsp);
+        withdrawals.rrsp = rrspWithdrawal;
+        remaining -= rrspWithdrawal;
+      }
     }
 
     if (remaining <= 0) return withdrawals;
@@ -253,7 +257,7 @@ export function suggestWithdrawalOrder(
 
     if (remaining <= 0) return withdrawals;
 
-    if (balances.tfsa > 0) {
+    if (includeTFSA && balances.tfsa > 0) {
       const tfsaWithdrawal = Math.min(remaining, balances.tfsa);
       withdrawals.tfsa = tfsaWithdrawal;
       remaining -= tfsaWithdrawal;

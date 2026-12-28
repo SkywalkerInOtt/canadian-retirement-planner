@@ -23,7 +23,7 @@ import { getGovernmentBenefitsForYear } from './cppOas.js';
 import {
   projectRRSP, projectRRIF, projectTFSA, projectNonRegistered,
   shouldConvertToRRIF, convertRRSPtoRRIF, suggestWithdrawalOrder,
-} from './accounts.js';
+} from './accounts.js?v=2.13';
 import {
   calculateTotalRentalIncome, projectRentalPropertyYear,
   calculateTotalPropertyEquity,
@@ -239,6 +239,8 @@ export function runProjection(planData) {
     let p1MeltdownToTFSA = 0, p2MeltdownToTFSA = 0;
     let p1MeltdownToNonReg = 0, p2MeltdownToNonReg = 0;
     let p1NonRegToTFSA = 0, p2NonRegToTFSA = 0;
+    let p1GiftToP2TFSA = 0, p2GiftToP1TFSA = 0;
+    let p1CoverSpouseNonReg = 0, p2CoverSpouseNonReg = 0;
     let p1Tax = null, p2Tax = null;
     let splitInfo = { splitAmount: 0, direction: null, taxSaved: 0 };
     let p1NonRegTmp = null, p2NonRegTmp = null;
@@ -309,12 +311,16 @@ export function runProjection(planData) {
       p1MeltdownToTFSA = 0; p2MeltdownToTFSA = 0;
       p1MeltdownToNonReg = 0; p2MeltdownToNonReg = 0;
       p1NonRegToTFSA = 0; p2NonRegToTFSA = 0;
+      p1GiftToP2TFSA = 0; p2GiftToP1TFSA = 0;
+      p1CoverSpouseNonReg = 0; p2CoverSpouseNonReg = 0;
 
-      // 1) Base spending withdrawals — Household Tax-Bracket Equalization
-      // Automatically splits required withdrawals between spouses so both land in the
-      // same marginal tax bracket (allows a low-income working spouse to legally draw RRSP
-      // to prevent the other spouse from hitting 45%+ brackets, while never drawing from a
-      // high-income working spouse).
+      // 1) Base spending withdrawals — 3-Tier Household Tax-Efficient Waterfall
+      // Tier 1: Mandatory RRIF + pre-clawback RRSP/RRIF + BOTH spouses' Non-Registered
+      //         (bracket-equalized first, then cross-spouse Non-Reg fallback so neither spouse
+      //          drains tax-free TFSA while the other spouse still holds taxable Non-Registered).
+      // Tier 2: Both spouses' tax-free TFSA (split 50/50 with fallback) only after taxable pools
+      //         are exhausted or OAS-capped.
+      // Tier 3: Last-resort RRIF/RRSP above OAS clawback line if TFSA is also exhausted.
       if (anyRetired && requestedShortfall > 0) {
         const p1Alloc = person1.nonRegAllocation || { capitalGainsPct: 0.5 };
         const p2Alloc = person2.nonRegAllocation || { capitalGainsPct: 0.5 };
@@ -338,67 +344,156 @@ export function runProjection(planData) {
           p1Share = requestedShortfall;
         }
 
-        // First pass
+        const tier1Opts = { includeTFSA: false, allowAboveClawbackRRSP: false };
+
+        // Tier 1a: Each spouse covers their equalized share from taxable accounts (RRIF/RRSP + Non-Reg)
         if (p1Share > 0 || p1RRIFMin > 0) {
           p1Withdrawals = suggestWithdrawalOrder(
-            p1Share + p1RRIFMin, p1Balances, p1FixedTaxable, p1RRIFMin, p1ReceivingOAS, oasThresholdNominal
+            p1Share + p1RRIFMin, p1Balances, p1FixedTaxable, p1RRIFMin, p1ReceivingOAS, oasThresholdNominal, tier1Opts
           );
         }
-        const p1Provided = p1Withdrawals.rrif + p1Withdrawals.rrsp + p1Withdrawals.tfsa + p1Withdrawals.nonReg;
-        const p1Unmet = Math.max(0, (p1Share + p1RRIFMin) - p1Provided);
+        const p1Tier1Provided = p1Withdrawals.rrif + p1Withdrawals.rrsp + p1Withdrawals.nonReg;
+        let p1Unmet = Math.max(0, (p1Share + p1RRIFMin) - p1Tier1Provided);
 
+        let p2Unmet = 0;
         if (hasSpouse && (p2Share > 0 || p2RRIFMin > 0 || p1Unmet > 0)) {
           p2Withdrawals = suggestWithdrawalOrder(
-            p2Share + p2RRIFMin + p1Unmet, p2Balances, p2FixedTaxable, p2RRIFMin, p2ReceivingOAS, oasThresholdNominal
+            p2Share + p2RRIFMin + p1Unmet, p2Balances, p2FixedTaxable, p2RRIFMin, p2ReceivingOAS, oasThresholdNominal, tier1Opts
           );
-          const p2Provided = p2Withdrawals.rrif + p2Withdrawals.rrsp + p2Withdrawals.tfsa + p2Withdrawals.nonReg;
-          const p2Unmet = Math.max(0, (p2Share + p2RRIFMin + p1Unmet) - p2Provided);
+          const p2Tier1Provided = p2Withdrawals.rrif + p2Withdrawals.rrsp + p2Withdrawals.nonReg;
+          // Track how much P2 Non-Reg stepped in specifically to cover P1's unmet taxable shortfall
+          if (p1Unmet > 0 && p2Tier1Provided > p2Share + p2RRIFMin) {
+            p2CoverSpouseNonReg = Math.min(p2Withdrawals.nonReg, p2Tier1Provided - (p2Share + p2RRIFMin));
+          }
+          p2Unmet = Math.max(0, (p2Share + p2RRIFMin + p1Unmet) - p2Tier1Provided);
+          p1Unmet = 0; // folded into p2Unmet
 
-          // Cross-spouse fallback: if P2 ran short, P1 covers remainder
-          if (p2Unmet > 0 && p1Unmet === 0) {
+          // Tier 1b: Cross-spouse taxable fallback — if P2 ran out of RRSP & Non-Reg, P1's remaining
+          // taxable accounts (especially Non-Registered) step in BEFORE touching P2's tax-free TFSA!
+          if (p2Unmet > 0) {
             const p1Extra = suggestWithdrawalOrder(
               p2Unmet,
               {
                 rrsp: Math.max(0, state.p1.rrspBalance - p1Withdrawals.rrsp),
                 rrif: Math.max(0, state.p1.rrifBalance - p1Withdrawals.rrif),
-                tfsa: Math.max(0, state.p1.tfsaBalance - p1Withdrawals.tfsa),
+                tfsa: 0,
                 nonReg: Math.max(0, state.p1.nonRegBalance - p1Withdrawals.nonReg),
               },
               p1FixedTaxable + p1Withdrawals.rrsp + p1Withdrawals.rrif,
-              0, p1ReceivingOAS, oasThresholdNominal
+              0, p1ReceivingOAS, oasThresholdNominal, tier1Opts
             );
             p1Withdrawals.rrif += p1Extra.rrif;
             p1Withdrawals.rrsp += p1Extra.rrsp;
-            p1Withdrawals.tfsa += p1Extra.tfsa;
             p1Withdrawals.nonReg += p1Extra.nonReg;
+            p1CoverSpouseNonReg = p1Extra.nonReg;
+            p2Unmet = Math.max(0, p2Unmet - (p1Extra.rrif + p1Extra.rrsp + p1Extra.nonReg));
+          }
+        }
+
+        // Tier 2: Household Tax-Free TFSA Pool (only after BOTH spouses' Non-Reg & pre-clawback RRSP are used)
+        let remAfterTaxable = p1Unmet + p2Unmet;
+        if (remAfterTaxable > 0.01) {
+          if (hasSpouse) {
+            const p1TfsaAvail = Math.max(0, state.p1.tfsaBalance - p1Withdrawals.tfsa);
+            const p2TfsaAvail = Math.max(0, state.p2.tfsaBalance - p2Withdrawals.tfsa);
+            const half = remAfterTaxable / 2;
+            const d1 = Math.min(half, p1TfsaAvail);
+            const d2 = Math.min(remAfterTaxable - d1, p2TfsaAvail);
+            const d1Extra = Math.min(remAfterTaxable - d1 - d2, Math.max(0, p1TfsaAvail - d1));
+            p1Withdrawals.tfsa += d1 + d1Extra;
+            p2Withdrawals.tfsa += d2;
+            remAfterTaxable = Math.max(0, remAfterTaxable - d1 - d2 - d1Extra);
+          } else {
+            const d1 = Math.min(remAfterTaxable, Math.max(0, state.p1.tfsaBalance - p1Withdrawals.tfsa));
+            p1Withdrawals.tfsa += d1;
+            remAfterTaxable = Math.max(0, remAfterTaxable - d1);
+          }
+        }
+
+        // Tier 3: Last-resort RRIF / RRSP above OAS clawback threshold (if TFSA is also exhausted)
+        if (remAfterTaxable > 0.01) {
+          const pullReg = (stateP, wP, need) => {
+            let left = need;
+            const rrifAvail = Math.max(0, stateP.rrifBalance - wP.rrif);
+            if (rrifAvail > 0 && left > 0) {
+              const take = Math.min(left, rrifAvail);
+              wP.rrif += take;
+              left -= take;
+            }
+            const rrspAvail = Math.max(0, stateP.rrspBalance - wP.rrsp);
+            if (rrspAvail > 0 && left > 0) {
+              const take = Math.min(left, rrspAvail);
+              wP.rrsp += take;
+              left -= take;
+            }
+            return need - left;
+          };
+          if (hasSpouse) {
+            const half = remAfterTaxable / 2;
+            const g1 = pullReg(state.p1, p1Withdrawals, half);
+            const g2 = pullReg(state.p2, p2Withdrawals, remAfterTaxable - g1);
+            const g1b = pullReg(state.p1, p1Withdrawals, remAfterTaxable - g1 - g2);
+            remAfterTaxable = Math.max(0, remAfterTaxable - g1 - g2 - g1b);
+          } else {
+            const g1 = pullReg(state.p1, p1Withdrawals, remAfterTaxable);
+            remAfterTaxable = Math.max(0, remAfterTaxable - g1);
           }
         }
       }
 
-      // 1b) Annual Non-Registered -> TFSA Automatic Top-Up (Tax-Efficient Asset Sheltering)
+      // 1b) Annual Non-Registered -> TFSA Automatic Top-Up + Spousal TFSA Gifting (ITA s. 74.5(12)(c))
       // Shifts up to this year's annual TFSA limit from taxable Non-Registered into tax-free TFSA
-      // every retirement year (modeling CRA deemed disposition capital gains accurately).
+      // every retirement year. If one spouse's Non-Reg is depleted, the other spouse gifts from
+      // their Non-Reg to fill the spouse's TFSA (CRA attribution-exempt; donor realizes any cap gain).
       const p1RoomLeftForNR = Math.max(0, p1AvailableTFSARoom - p1WorkingContrib.tfsa);
       const p2RoomLeftForNR = hasSpouse ? Math.max(0, p2AvailableTFSARoom - p2WorkingContrib.tfsa) : 0;
-      const p1NRRem = Math.max(0, state.p1.nonRegBalance - p1Withdrawals.nonReg);
-      const p2NRRem = hasSpouse ? Math.max(0, state.p2.nonRegBalance - p2Withdrawals.nonReg) : 0;
+      let p1NRRem = Math.max(0, state.p1.nonRegBalance - p1Withdrawals.nonReg);
+      let p2NRRem = hasSpouse ? Math.max(0, state.p2.nonRegBalance - p2Withdrawals.nonReg) : 0;
+      let p1OwnNRToTFSA = 0, p2OwnNRToTFSA = 0;
+
       if (anyRetired) {
-        p1NonRegToTFSA = Math.min(p1RoomLeftForNR, tfsaAnnualNewLimit, p1NRRem);
+        const p1TargetFill = Math.min(p1RoomLeftForNR, tfsaAnnualNewLimit);
+        const p2TargetFill = hasSpouse ? Math.min(p2RoomLeftForNR, tfsaAnnualNewLimit) : 0;
+
+        p1OwnNRToTFSA = Math.min(p1TargetFill, p1NRRem);
+        p1NRRem = Math.max(0, p1NRRem - p1OwnNRToTFSA);
+
         if (hasSpouse) {
-          p2NonRegToTFSA = Math.min(p2RoomLeftForNR, tfsaAnnualNewLimit, p2NRRem);
+          p2OwnNRToTFSA = Math.min(p2TargetFill, p2NRRem);
+          p2NRRem = Math.max(0, p2NRRem - p2OwnNRToTFSA);
+
+          // Cross-spouse TFSA gift (CRA ITA s. 74.5(12)(c) attribution exemption)
+          const p2RemainingNeed = Math.max(0, p2TargetFill - p2OwnNRToTFSA);
+          if (p2RemainingNeed > 0 && p1NRRem > 0) {
+            p1GiftToP2TFSA = Math.min(p2RemainingNeed, p1NRRem);
+            p1NRRem = Math.max(0, p1NRRem - p1GiftToP2TFSA);
+          }
+
+          const p1RemainingNeed = Math.max(0, p1TargetFill - p1OwnNRToTFSA);
+          if (p1RemainingNeed > 0 && p2NRRem > 0) {
+            p2GiftToP1TFSA = Math.min(p1RemainingNeed, p2NRRem);
+            p2NRRem = Math.max(0, p2NRRem - p2GiftToP1TFSA);
+          }
         }
       }
 
-      // Compute Non-Reg BEFORE meltdown reinvestment (includes Non-Reg->TFSA deemed disposition!)
+      // Amount deposited into each spouse's TFSA from Non-Reg (own + spousal gift)
+      p1NonRegToTFSA = p1OwnNRToTFSA + p2GiftToP1TFSA;
+      p2NonRegToTFSA = p2OwnNRToTFSA + p1GiftToP2TFSA;
+      // Amount sold from each spouse's Non-Reg account (own + gift to spouse — donor bears deemed disposition!)
+      const p1NonRegSoldForTFSA = p1OwnNRToTFSA + p1GiftToP2TFSA;
+      const p2NonRegSoldForTFSA = p2OwnNRToTFSA + p2GiftToP1TFSA;
+
+      // Compute Non-Reg BEFORE meltdown reinvestment (includes Non-Reg->TFSA & spousal gift deemed disposition!)
       const p1BaseNonReg = projectNonRegistered(
         state.p1.nonRegBalance, state.p1.nonRegACB,
-        p1WorkingContrib.nonReg, p1Withdrawals.nonReg + p1NonRegToTFSA,
+        p1WorkingContrib.nonReg, p1Withdrawals.nonReg + p1NonRegSoldForTFSA,
         p1ReturnNonReg, person1.nonRegAllocation || {}
       );
       const p2BaseNonReg = hasSpouse
         ? projectNonRegistered(
             state.p2.nonRegBalance, state.p2.nonRegACB,
-            p2WorkingContrib.nonReg, p2Withdrawals.nonReg + p2NonRegToTFSA,
+            p2WorkingContrib.nonReg, p2Withdrawals.nonReg + p2NonRegSoldForTFSA,
             p2ReturnNonReg, person2.nonRegAllocation || {}
           )
         : { newBalance: 0, newACB: 0, growth: 0, withdrawal: 0, taxableIncome: {} };
@@ -462,18 +557,18 @@ export function runProjection(planData) {
         }
       }
 
-      // 3) Final Non-Reg projection (including Non-Reg->TFSA transfer & any meltdown spillover)
+      // 3) Final Non-Reg projection (including Non-Reg->TFSA transfer, spousal gifts & meltdown spillover)
       p1NonRegTmp = projectNonRegistered(
         state.p1.nonRegBalance, state.p1.nonRegACB,
         p1WorkingContrib.nonReg + p1MeltdownToNonReg,
-        p1Withdrawals.nonReg + p1NonRegToTFSA,
+        p1Withdrawals.nonReg + p1NonRegSoldForTFSA,
         p1ReturnNonReg, person1.nonRegAllocation || {}
       );
       p2NonRegTmp = hasSpouse
         ? projectNonRegistered(
             state.p2.nonRegBalance, state.p2.nonRegACB,
             p2WorkingContrib.nonReg + p2MeltdownToNonReg,
-            p2Withdrawals.nonReg + p2NonRegToTFSA,
+            p2Withdrawals.nonReg + p2NonRegSoldForTFSA,
             p2ReturnNonReg, person2.nonRegAllocation || {}
           )
         : { newBalance: 0, newACB: 0, growth: 0, withdrawal: 0, taxableIncome: {} };
@@ -534,6 +629,18 @@ export function runProjection(planData) {
     }
     if (p1NonRegToTFSA > 0 || p2NonRegToTFSA > 0) {
       logStep(`Auto Non-Reg → TFSA Sheltering: Shifted $${Math.round(p1NonRegToTFSA + p2NonRegToTFSA).toLocaleString()} (P1 $${Math.round(p1NonRegToTFSA).toLocaleString()}${hasSpouse ? ', P2 $' + Math.round(p2NonRegToTFSA).toLocaleString() : ''}) from taxable Non-Registered into tax-free TFSA.`);
+    }
+    if (p1GiftToP2TFSA > 0) {
+      logStep(`Spousal TFSA Gift (CRA ITA s. 74.5(12)(c)): P1's Non-Registered gifted $${Math.round(p1GiftToP2TFSA).toLocaleString()} to top up P2's TFSA (attribution-exempt; P1 realized any capital gain on sale).`);
+    }
+    if (p2GiftToP1TFSA > 0) {
+      logStep(`Spousal TFSA Gift (CRA ITA s. 74.5(12)(c)): P2's Non-Registered gifted $${Math.round(p2GiftToP1TFSA).toLocaleString()} to top up P1's TFSA (attribution-exempt; P2 realized any capital gain on sale).`);
+    }
+    if (p1CoverSpouseNonReg > 0) {
+      logStep(`Household Priority (Protect TFSA): P2's Non-Registered is depleted, so P1's taxable Non-Registered covered $${Math.round(p1CoverSpouseNonReg).toLocaleString()} of household spending to keep P2's tax-free TFSA compounding untouched.`);
+    }
+    if (p2CoverSpouseNonReg > 0) {
+      logStep(`Household Priority (Protect TFSA): P1's Non-Registered is depleted, so P2's taxable Non-Registered covered $${Math.round(p2CoverSpouseNonReg).toLocaleString()} of household spending to keep P1's tax-free TFSA compounding untouched.`);
     }
     if (p1MeltdownGross > 0 || p2MeltdownGross > 0) {
       const mGross = p1MeltdownGross + p2MeltdownGross;
@@ -726,6 +833,10 @@ export function runProjection(planData) {
       nonRegToTFSA: Math.round(p1NonRegToTFSA + p2NonRegToTFSA),
       p1NonRegToTFSA: Math.round(p1NonRegToTFSA),
       p2NonRegToTFSA: Math.round(p2NonRegToTFSA),
+      p1GiftToP2TFSA: Math.round(p1GiftToP2TFSA),
+      p2GiftToP1TFSA: Math.round(p2GiftToP1TFSA),
+      p1CoverSpouseNonReg: Math.round(p1CoverSpouseNonReg),
+      p2CoverSpouseNonReg: Math.round(p2CoverSpouseNonReg),
       meltdownGross: Math.round(p1MeltdownGross + p2MeltdownGross),
       meltdownTax: Math.round(p1MeltdownTax + p2MeltdownTax),
       meltdownToTFSA: Math.round(p1MeltdownToTFSA + p2MeltdownToTFSA),

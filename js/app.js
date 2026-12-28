@@ -13,7 +13,7 @@ import {
   saveDraftToLocalStorage,
   loadDraftFromLocalStorage,
   clearDraftFromLocalStorage,
-} from './dataManager.js?v=2.12';
+} from './dataManager.js?v=2.13';
 import {
   PROVINCE_LIST,
   PROVINCIAL_BRACKETS,
@@ -32,12 +32,12 @@ import {
   realToNominalPct,
   TAX_YEAR,
   DEFAULTS,
-} from './constants.js?v=2.12';
-import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.12';
-import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.12';
-import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.12';
-import { runProjection } from './retirementEngine.js?v=2.12';
-import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.12';
+} from './constants.js?v=2.13';
+import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.13';
+import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.13';
+import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.13';
+import { runProjection } from './retirementEngine.js?v=2.13';
+import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.13';
 
 // ─── Application State ────────────────────────────────────────────────────────
 let planData = null;
@@ -1263,11 +1263,15 @@ function renderTable() {
   const rows = projectionResults.yearByYear;
   const sc = (val, row) => real ? Math.round((val || 0) / (row.inflationFactor || 1)) : Math.round(val || 0);
 
+  const p1Name = escapeHtml(planData.person1.name || t('person1'));
+  const p2Name = escapeHtml(planData.person2.name || t('person2'));
+
   if (view === 'overall') {
     thead.innerHTML = `<tr>
       <th>${t('thYear')}</th><th>${t('thAge')}</th><th>${t('thSalary')}</th><th>${t('thCPPOAS')}</th><th>${t('thOtherRent')}</th>
       <th>${t('thRRSP')}</th><th>${t('thTFSANonReg')}</th><th>${t('thMeltdownNet')}</th>
       <th>${t('thTotalTax')}</th><th>${t('thOASClawback')}</th><th>${t('thSpendable')}</th><th>${t('thTarget')}</th><th>${t('thEndNW')}</th>
+      <th class="col-notes">${t('thNotes')}</th>
     </tr>`;
 
     tbody.innerHTML = rows.map(r => {
@@ -1291,6 +1295,29 @@ function renderTable() {
         ? `${r.person1Age}<small style="color:${r.person1Retired ? 'var(--primary)' : 'var(--text-muted)'};">(${r.person1Retired ? t('tagRetShort') : t('tagWorkShort')})</small> / ${r.person2Age}<small style="color:${r.person2Retired ? 'var(--primary)' : 'var(--text-muted)'};">(${r.person2Retired ? t('tagRetShort') : t('tagWorkShort')})</small>`
         : `${r.person1Age}${r.person2Age ? ' / ' + r.person2Age : ''}`;
 
+      const tags = [];
+      if (r.p1GiftToP2TFSA > 0) {
+        tags.push(`<span class="note-tag gift" title="${escapeAttr(t('noteGiftTip'))}">${t('noteGiftHousehold', { from: p1Name, to: p2Name, amt: formatCompact(sc(r.p1GiftToP2TFSA, r)) })}</span>`);
+      }
+      if (r.p2GiftToP1TFSA > 0) {
+        tags.push(`<span class="note-tag gift" title="${escapeAttr(t('noteGiftTip'))}">${t('noteGiftHousehold', { from: p2Name, to: p1Name, amt: formatCompact(sc(r.p2GiftToP1TFSA, r)) })}</span>`);
+      }
+      if (r.p1CoverSpouseNonReg > 0) {
+        tags.push(`<span class="note-tag cover" title="${escapeAttr(t('noteCoverTip'))}">${t('noteCoverHousehold', { from: p1Name })}</span>`);
+      }
+      if (r.p2CoverSpouseNonReg > 0) {
+        tags.push(`<span class="note-tag cover" title="${escapeAttr(t('noteCoverTip'))}">${t('noteCoverHousehold', { from: p2Name })}</span>`);
+      }
+      if (r.nonRegToTFSA > 0 && !r.p1GiftToP2TFSA && !r.p2GiftToP1TFSA) {
+        tags.push(`<span class="note-tag tfsa">${t('noteOwnNRToTFSA', { amt: formatCompact(sc(r.nonRegToTFSA, r)) })}</span>`);
+      }
+      if (r.audit.pensionSplit?.taxSaved > 0) {
+        tags.push(`<span class="note-tag muted">${t('noteT1032')}</span>`);
+      }
+      if (r.person1Age === 71 || r.person2Age === 71) {
+        tags.push(`<span class="note-tag muted">${t('noteRRIFConv')}</span>`);
+      }
+
       return `<tr class="${retCls} ${sel}" data-year="${r.year}">
         <td class="mono">${r.year}</td>
         <td class="mono">${ageCell}</td>
@@ -1305,6 +1332,7 @@ function renderTable() {
         <td class="num" style="font-weight:600; ${isShort ? 'color:var(--danger);' : 'color:var(--text-primary);'}">${formatCurrency(spend)}</td>
         <td class="num">${r.anyRetired ? formatCurrency(targ) : '–'}</td>
         <td class="num" style="font-weight:700; color:var(--text-primary);">${formatCurrency(nw)}</td>
+        <td class="col-notes"><span class="note-tags">${tags.length ? tags.join('') : '–'}</span></td>
       </tr>`;
     }).join('');
   } else {
@@ -1312,7 +1340,8 @@ function renderTable() {
     thead.innerHTML = `<tr>
       <th>${t('thYear')}</th><th>${t('thAge')}</th><th>${t('thSalary')}</th><th>CPP</th><th>OAS</th>
       <th>${t('thRRSPWD')}</th><th>${t('thTFSAWD')}</th><th>${t('thNonRegWD')}</th>
-      <th>${t('thTax')}</th><th>${t('thOASClawback')}</th><th>${t('thMargRate')}</th><th>${t('thEndRRSP')}</th><th>${t('thEndTFSA')}</th>
+      <th>${t('thTax')}</th><th>${t('thOASClawback')}</th><th>${t('thMargRate')}</th><th>${t('thEndRRSP')}</th><th>${t('thEndNonReg')}</th><th>${t('thEndTFSA')}</th>
+      <th class="col-notes">${t('thNotes')}</th>
     </tr>`;
 
     tbody.innerHTML = rows.map(r => {
@@ -1327,8 +1356,25 @@ function renderTable() {
       const tax = sc((isP1 ? r.person1Tax : r.person2Tax) - (isP1 ? r.person1OASClawback : r.person2OASClawback), r);
       const mRate = isP1 ? r.person1MarginalRate : r.person2MarginalRate;
       const endReg = sc(isP1 ? (r.person1RRSP + r.person1RRIF) : (r.person2RRSP + r.person2RRIF), r);
+      const endNR = sc(isP1 ? r.person1NonReg : r.person2NonReg, r);
       const endTFSA = sc(isP1 ? r.person1TFSA : r.person2TFSA, r);
       const sel = uiState.selectedYear === r.year ? 'is-selected' : '';
+
+      const tags = [];
+      if (isP1) {
+        if (r.p1GiftToP2TFSA > 0) tags.push(`<span class="note-tag gift" title="${escapeAttr(t('noteGiftTip'))}">${t('noteGiftSent', { to: p2Name, amt: formatCompact(sc(r.p1GiftToP2TFSA, r)) })}</span>`);
+        if (r.p2GiftToP1TFSA > 0) tags.push(`<span class="note-tag gift" title="${escapeAttr(t('noteGiftTip'))}">${t('noteGiftRecv', { from: p2Name, amt: formatCompact(sc(r.p2GiftToP1TFSA, r)) })}</span>`);
+        if (r.p1CoverSpouseNonReg > 0) tags.push(`<span class="note-tag cover" title="${escapeAttr(t('noteCoverTip'))}">${t('noteCoverSent', { amt: formatCompact(sc(r.p1CoverSpouseNonReg, r)) })}</span>`);
+        if (r.p2CoverSpouseNonReg > 0) tags.push(`<span class="note-tag cover" title="${escapeAttr(t('noteCoverTip'))}">${t('noteCoverRecv', { from: p2Name })}</span>`);
+        if (r.p1NonRegToTFSA > 0 && !r.p2GiftToP1TFSA) tags.push(`<span class="note-tag tfsa">${t('noteOwnNRToTFSA', { amt: formatCompact(sc(r.p1NonRegToTFSA, r)) })}</span>`);
+      } else {
+        if (r.p1GiftToP2TFSA > 0) tags.push(`<span class="note-tag gift" title="${escapeAttr(t('noteGiftTip'))}">${t('noteGiftRecv', { from: p1Name, amt: formatCompact(sc(r.p1GiftToP2TFSA, r)) })}</span>`);
+        if (r.p2GiftToP1TFSA > 0) tags.push(`<span class="note-tag gift" title="${escapeAttr(t('noteGiftTip'))}">${t('noteGiftSent', { to: p1Name, amt: formatCompact(sc(r.p2GiftToP1TFSA, r)) })}</span>`);
+        if (r.p1CoverSpouseNonReg > 0) tags.push(`<span class="note-tag cover" title="${escapeAttr(t('noteCoverTip'))}">${t('noteCoverRecv', { from: p1Name })}</span>`);
+        if (r.p2CoverSpouseNonReg > 0) tags.push(`<span class="note-tag cover" title="${escapeAttr(t('noteCoverTip'))}">${t('noteCoverSent', { amt: formatCompact(sc(r.p2CoverSpouseNonReg, r)) })}</span>`);
+        if (r.p2NonRegToTFSA > 0 && !r.p1GiftToP2TFSA) tags.push(`<span class="note-tag tfsa">${t('noteOwnNRToTFSA', { amt: formatCompact(sc(r.p2NonRegToTFSA, r)) })}</span>`);
+      }
+      if (age === 71) tags.push(`<span class="note-tag muted">${t('noteRRIFConv')}</span>`);
 
       return `<tr class="${r.anyRetired ? 'is-retired' : ''} ${sel}" data-year="${r.year}">
         <td class="mono">${r.year}</td>
@@ -1343,7 +1389,9 @@ function renderTable() {
         <td class="num">${claw > 0 ? `<span class="pill pill-bad">${formatCurrency(claw)}</span>` : '–'}</td>
         <td class="num mono">${(mRate * 100).toFixed(1)}%</td>
         <td class="num">${formatCurrency(endReg)}</td>
+        <td class="num">${formatCurrency(endNR)}</td>
         <td class="num" style="color:var(--success);">${formatCurrency(endTFSA)}</td>
+        <td class="col-notes"><span class="note-tags">${tags.length ? tags.join('') : '–'}</span></td>
       </tr>`;
     }).join('');
   }
@@ -1378,7 +1426,29 @@ function buildLocalizedAuditNotes(row, real) {
   }
 
   if (row.nonRegToTFSA > 0) {
-    notes.push(`每年自动填满 TFSA：从应税非注册账户转入免税 TFSA 合计 ${formatCurrency(sc(row.nonRegToTFSA))}（成员 1 ${formatCurrency(sc(row.p1NonRegToTFSA))}${row.person2Age ? `，成员 2 ${formatCurrency(sc(row.p2NonRegToTFSA))}` : ''}），已按 CRA 视同处置规则计入资本利得税。`);
+    const p1N = planData.person1.name || '成员 1';
+    const p2N = planData.person2.name || '成员 2';
+    notes.push(`每年自动填满 TFSA：从应税非注册账户转入免税 TFSA 合计 ${formatCurrency(sc(row.nonRegToTFSA))}（${p1N} ${formatCurrency(sc(row.p1NonRegToTFSA))}${row.person2Age ? `，${p2N} ${formatCurrency(sc(row.p2NonRegToTFSA))}` : ''}），已按 CRA 视同处置规则计入资本利得税。`);
+  }
+  if (row.p1GiftToP2TFSA > 0) {
+    const p1N = planData.person1.name || '成员 1';
+    const p2N = planData.person2.name || '成员 2';
+    notes.push(`夫妻跨账户赠与 TFSA（CRA ITA s. 74.5(12)(c)）：因 ${p2N} 自己的非注册账户已用尽，由 ${p1N} 非注册账户赠与 ${formatCurrency(sc(row.p1GiftToP2TFSA))} 填满 ${p2N} 当年新增 TFSA 额度（税法豁免归属规则，卖出资本利得税计入 ${p1N}）。`);
+  }
+  if (row.p2GiftToP1TFSA > 0) {
+    const p1N = planData.person1.name || '成员 1';
+    const p2N = planData.person2.name || '成员 2';
+    notes.push(`夫妻跨账户赠与 TFSA（CRA ITA s. 74.5(12)(c)）：因 ${p1N} 自己的非注册账户已用尽，由 ${p2N} 非注册账户赠与 ${formatCurrency(sc(row.p2GiftToP1TFSA))} 填满 ${p1N} 当年新增 TFSA 额度（税法豁免归属规则，卖出资本利得税计入 ${p2N}）。`);
+  }
+  if (row.p1CoverSpouseNonReg > 0) {
+    const p1N = planData.person1.name || '成员 1';
+    const p2N = planData.person2.name || '成员 2';
+    notes.push(`家庭级提取优先（保全免税 TFSA）：因 ${p2N} 的应税非注册账户已归零，优先由 ${p1N} 的非注册账户多提取 ${formatCurrency(sc(row.p1CoverSpouseNonReg))} 覆盖家庭生活费，避免提前动用 ${p2N} 的免税 TFSA。`);
+  }
+  if (row.p2CoverSpouseNonReg > 0) {
+    const p1N = planData.person1.name || '成员 1';
+    const p2N = planData.person2.name || '成员 2';
+    notes.push(`家庭级提取优先（保全免税 TFSA）：因 ${p1N} 的应税非注册账户已归零，优先由 ${p2N} 的非注册账户多提取 ${formatCurrency(sc(row.p2CoverSpouseNonReg))} 覆盖家庭生活费，避免提前动用 ${p1N} 的免税 TFSA。`);
   }
 
   if (row.meltdownGross > 0) {
@@ -1475,6 +1545,10 @@ function openAuditDrawer(year) {
     <div class="audit-section">
       <h4>${t('audSec3')}</h4>
       ${row.nonRegToTFSA > 0 ? `<div class="waterfall-row" style="color:var(--success);"><span>${t('audNonRegToTFSA')}</span><span class="mono">${formatCurrency(sc(row.nonRegToTFSA))}</span></div>` : ''}
+      ${row.p1GiftToP2TFSA > 0 ? `<div class="waterfall-row" style="color:var(--primary);"><span>${t('audSpousalGiftRow', { from: escapeHtml(p1Name), to: escapeHtml(p2Name) })}</span><span class="mono">${formatCurrency(sc(row.p1GiftToP2TFSA))}</span></div>` : ''}
+      ${row.p2GiftToP1TFSA > 0 ? `<div class="waterfall-row" style="color:var(--primary);"><span>${t('audSpousalGiftRow', { from: escapeHtml(p2Name), to: escapeHtml(p1Name) })}</span><span class="mono">${formatCurrency(sc(row.p2GiftToP1TFSA))}</span></div>` : ''}
+      ${row.p1CoverSpouseNonReg > 0 ? `<div class="waterfall-row" style="color:#7c3aed;"><span>${t('audCrossCoverRow', { from: escapeHtml(p1Name) })}</span><span class="mono">${formatCurrency(sc(row.p1CoverSpouseNonReg))}</span></div>` : ''}
+      ${row.p2CoverSpouseNonReg > 0 ? `<div class="waterfall-row" style="color:#7c3aed;"><span>${t('audCrossCoverRow', { from: escapeHtml(p2Name) })}</span><span class="mono">${formatCurrency(sc(row.p2CoverSpouseNonReg))}</span></div>` : ''}
       ${hasMelt ? `
         <div class="waterfall-row"><span>${t('audMeltGross')}</span><span class="mono">${formatCurrency(sc(melt.p1Gross + melt.p2Gross))}</span></div>
         <div class="waterfall-row" style="color:var(--danger);"><span>${t('audMeltTax')}</span><span class="mono">−${formatCurrency(sc(melt.p1Tax + melt.p2Tax))} (${(((melt.p1Tax + melt.p2Tax) / (melt.p1Gross + melt.p2Gross)) * 100).toFixed(1)}%)</span></div>
@@ -1703,7 +1777,7 @@ function exportProjectionCSV() {
   const real = uiState.useReal;
   const headers = [
     'Year', 'P1_Age', 'P2_Age', 'Employment', 'CPP_OAS', 'Rental_Other',
-    'RRSP_RRIF_WD', 'TFSA_WD', 'NonReg_WD', 'Meltdown_Net',
+    'RRSP_RRIF_WD', 'TFSA_WD', 'NonReg_WD', 'NonReg_To_TFSA', 'Spousal_TFSA_Gift', 'CrossSpouse_NR_Cover', 'Meltdown_Net',
     'Total_Tax', 'OAS_Clawback', 'Net_Spendable', 'Target_Spending', 'End_Net_Worth',
   ];
   const lines = [headers.join(',')];
@@ -1717,6 +1791,9 @@ function exportProjectionCSV() {
       sc(r.person1RRSPWithdrawal + r.person1RRIFWithdrawal + r.person2RRSPWithdrawal + r.person2RRIFWithdrawal),
       sc(r.person1TFSAWithdrawal + r.person2TFSAWithdrawal),
       sc(r.person1NonRegWithdrawal + r.person2NonRegWithdrawal),
+      sc(r.nonRegToTFSA),
+      sc((r.p1GiftToP2TFSA || 0) + (r.p2GiftToP1TFSA || 0)),
+      sc((r.p1CoverSpouseNonReg || 0) + (r.p2CoverSpouseNonReg || 0)),
       sc(r.meltdownToTFSA + r.meltdownToNonReg),
       sc(r.householdTax),
       sc(r.person1OASClawback + r.person2OASClawback),

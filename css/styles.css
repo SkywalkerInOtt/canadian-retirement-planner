@@ -832,6 +832,30 @@ table.proj-table tbody td {
 }
 table.proj-table tbody td:first-child,
 table.proj-table tbody td:nth-child(2) { text-align: left; color: var(--text-primary); font-weight: 500; }
+table.proj-table th.col-notes,
+table.proj-table td.col-notes { text-align: left; white-space: nowrap; }
+
+.note-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+.note-tag {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 0.69rem;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: help;
+}
+.note-tag.gift { background: rgba(14, 165, 233, 0.14); color: #0284c7; border: 1px solid rgba(14, 165, 233, 0.28); }
+.note-tag.cover { background: rgba(139, 92, 246, 0.14); color: #7c3aed; border: 1px solid rgba(139, 92, 246, 0.28); }
+.note-tag.tfsa { background: var(--success-soft); color: var(--success); }
+.note-tag.muted { background: var(--bg-subtle); color: var(--text-muted); border: 1px solid var(--border); }
+[data-theme="dark"] .note-tag.gift { color: #38bdf8; }
+[data-theme="dark"] .note-tag.cover { color: #a78bfa; }
 
 table.proj-table tbody tr {
   cursor: pointer;

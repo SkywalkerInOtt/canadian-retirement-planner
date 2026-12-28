@@ -311,6 +311,21 @@ export const TRANSLATIONS = {
     thMargRate: 'Marg. Rate',
     thEndRRSP: 'End RRSP/RRIF',
     thEndTFSA: 'End TFSA',
+    thEndNonReg: 'End Non-Reg',
+    thNotes: 'Strategy & Transfers',
+    noteGiftHousehold: '🎁 {from} NR→{to} TFSA {amt}',
+    noteGiftSent: '🎁 Gift→{to} TFSA {amt}',
+    noteGiftRecv: '🎁 From {from} NR {amt}',
+    noteCoverHousehold: '🛡️ {from} NR covers (keeps TFSA)',
+    noteCoverSent: '🛡️ NR covers spouse {amt}',
+    noteCoverRecv: '🛡️ Covered by {from} NR',
+    noteOwnNRToTFSA: 'NR→TFSA {amt}',
+    noteT1032: 'T1032 Split',
+    noteRRIFConv: 'RRSP→RRIF (71)',
+    noteGiftTip: 'Spousal TFSA gift (CRA ITA s. 74.5(12)(c)): attribution-exempt; donor realizes any capital gains on sale.',
+    noteCoverTip: 'Spouse Non-Reg depleted — other spouse Non-Reg covers household spending first to keep tax-free TFSA compounding.',
+    audSpousalGiftRow: '🎁 Spousal TFSA Gift ({from} Non-Reg → {to} TFSA · ITA s. 74.5(12)(c))',
+    audCrossCoverRow: '🛡️ Cross-Spouse Non-Reg Cover ({from} Non-Reg protects TFSA)',
 
     // Audit Drawer
     drawerPrev: '← Prev',
@@ -401,7 +416,7 @@ export const TRANSLATIONS = {
     methRulesSub: 'How every dollar is conserved and verified',
     methRRIFAgeCol: 'RRIF Age (Jan 1)',
     methRRIFMinCol: 'CRA Min %',
-    methRulesBody: '• <strong>RRSP → RRIF:</strong> Converts Dec 31 of age 71; first mandatory minimum withdrawal begins at age 72.<br/>• <strong>Non-Registered ACB:</strong> Taxed interest/dividends retained in account step up ACB (DRIP); capital gains defer until actual withdrawal (50% inclusion).<br/>• <strong>RRSP Meltdown:</strong> Exact marginal tax differential is deducted so 100% of gross meltdown = Tax + TFSA + Non-Reg.<br/>• <strong>After-Tax Estate:</strong> Models CRA terminal return deemed disposition on remaining RRSP/RRIF (100% income) & unrealized Non-Reg gains (50% inclusion); TFSA is $0 tax.',
+    methRulesBody: '• <strong>RRSP → RRIF:</strong> Converts Dec 31 of age 71; first mandatory minimum withdrawal begins at age 72.<br/>• <strong>Non-Registered ACB:</strong> Taxed interest/dividends retained in account step up ACB (DRIP); capital gains defer until actual withdrawal (50% inclusion).<br/>• <strong>Household Priority &amp; Spousal TFSA Gifting (ITA s. 74.5(12)(c)):</strong> Exhausts both spouses\' taxable Non-Registered accounts before touching either spouse\'s tax-free TFSA, and automatically gifts from the other spouse\'s Non-Reg to top up annual TFSA room (attribution-exempt under CRA rules; donor realizes any capital gain).<br/>• <strong>RRSP Meltdown:</strong> Exact marginal tax differential is deducted so 100% of gross meltdown = Tax + TFSA + Non-Reg.<br/>• <strong>After-Tax Estate:</strong> Models CRA terminal return deemed disposition on remaining RRSP/RRIF (100% income) & unrealized Non-Reg gains (50% inclusion); TFSA is $0 tax.',
 
     // Footer & Toasts
     footerDisclaimer: '⚠️ Estimates for planning only — not formal tax or financial advice. Verify individual rules with the <a href="https://www.canada.ca/en/revenue-agency.html" target="_blank" rel="noopener">Canada Revenue Agency (CRA)</a>.',
@@ -707,6 +722,21 @@ export const TRANSLATIONS = {
     thMargRate: '边际税率',
     thEndRRSP: '年末RRSP/RRIF',
     thEndTFSA: '年末TFSA',
+    thEndNonReg: '年末非注册',
+    thNotes: '策略与划转说明',
+    noteGiftHousehold: '🎁 {from}非注册→{to}TFSA {amt}',
+    noteGiftSent: '🎁 赠{to}TFSA {amt}',
+    noteGiftRecv: '🎁 获{from}赠TFSA {amt}',
+    noteCoverHousehold: '🛡️ {from}非注册代付(保TFSA)',
+    noteCoverSent: '🛡️ 非注册代付配偶 {amt}',
+    noteCoverRecv: '🛡️ 由{from}非注册代付',
+    noteOwnNRToTFSA: '非注册→TFSA {amt}',
+    noteT1032: 'T1032拆分',
+    noteRRIFConv: '71岁转RRIF',
+    noteGiftTip: '夫妻跨账户赠与填满 TFSA（依据 CRA ITA s. 74.5(12)(c) 豁免归属税；赠与方按视同处置计入卖出资本利得税）。',
+    noteCoverTip: '一方非注册账户已用尽，由另一方应税非注册账户优先代付家庭生活费，保留双方免税 TFSA 继续复利。',
+    audSpousalGiftRow: '🎁 夫妻跨账户赠与 TFSA（{from}非注册 → {to}TFSA · 豁免归属税）',
+    audCrossCoverRow: '🛡️ 跨配偶非注册代付（{from}非注册优先覆盖支出、保全 TFSA）',
 
     // Audit Drawer
     drawerPrev: '← 上一年',
@@ -797,7 +827,7 @@ export const TRANSLATIONS = {
     methRulesSub: '确保每一分钱现金流严格守恒、有据可查',
     methRRIFAgeCol: 'RRIF 年龄（1 月 1 日）',
     methRRIFMinCol: 'CRA 最低提取比例',
-    methRulesBody: '• <strong>RRSP 转 RRIF：</strong>年满 71 岁当年 12 月 31 日前转换，<strong>72 岁起</strong>开始首次强制最低提取。<br/>• <strong>非注册账户 ACB：</strong>留存于账户内的已税利息与股息（DRIP）自动调高 ACB 避免双重征税；资本利得递延至实际卖出时按 50% 计税。<br/>• <strong>RRSP Meltdown：</strong>采用精确边际税差计算，确保 100% 税前提取额 = 边际税 + 转入 TFSA + 转入非注册，零现金流泄漏。<br/>• <strong>税后净遗产：</strong>按 CRA 身故终期报税（视同处置）测算期末剩余 RRSP/RRIF（100% 计入收入）与非注册浮盈（50% 计入）的终期税，TFSA 税负为 $0。',
+    methRulesBody: '• <strong>RRSP 转 RRIF：</strong>年满 71 岁当年 12 月 31 日前转换，<strong>72 岁起</strong>开始首次强制最低提取。<br/>• <strong>非注册账户 ACB：</strong>留存于账户内的已税利息与股息（DRIP）自动调高 ACB 避免双重征税；资本利得递延至实际卖出时按 50% 计税。<br/>• <strong>家庭级提取顺序与配偶 TFSA 赠与（ITA s. 74.5(12)(c)）：</strong>优先耗尽夫妻双方应税非注册账户再动用任一方免税 TFSA；一方非注册用尽后，由另一方非注册跨账户赠与填满其年度 TFSA 额度（CRA 明确豁免归属税，赠与方承担卖出资本利得税）。<br/>• <strong>RRSP Meltdown：</strong>采用精确边际税差计算，确保 100% 税前提取额 = 边际税 + 转入 TFSA + 转入非注册，零现金流泄漏。<br/>• <strong>税后净遗产：</strong>按 CRA 身故终期报税（视同处置）测算期末剩余 RRSP/RRIF（100% 计入收入）与非注册浮盈（50% 计入）的终期税，TFSA 税负为 $0。',
 
     // Footer & Toasts
     footerDisclaimer: '⚠️ 本工具仅作财务推演参考，不构成正式税务或投资建议。具体申报规定请以<a href="https://www.canada.ca/en/revenue-agency.html" target="_blank" rel="noopener">加拿大税务局 (CRA)</a> 官方文件为准。',
