@@ -13,7 +13,7 @@ import {
   saveDraftToLocalStorage,
   loadDraftFromLocalStorage,
   clearDraftFromLocalStorage,
-} from './dataManager.js?v=2.11';
+} from './dataManager.js?v=2.12';
 import {
   PROVINCE_LIST,
   PROVINCIAL_BRACKETS,
@@ -32,12 +32,12 @@ import {
   realToNominalPct,
   TAX_YEAR,
   DEFAULTS,
-} from './constants.js?v=2.11';
-import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.11';
-import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.11';
-import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.11';
-import { runProjection } from './retirementEngine.js?v=2.11';
-import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.11';
+} from './constants.js?v=2.12';
+import { initLanguage, getLang, setLang, t, getProvinceName } from './i18n.js?v=2.12';
+import { calculateCPPAnnual, calculateCPPBreakeven, calculateOASAnnual } from './cppOas.js?v=2.12';
+import { getCombinedTaxBrackets, getMeltdownPresets } from './taxEngine.js?v=2.12';
+import { runProjection } from './retirementEngine.js?v=2.12';
+import { renderPrimaryChart, renderCashFlowChart } from './charts.js?v=2.12';
 
 // ─── Application State ────────────────────────────────────────────────────────
 let planData = null;
@@ -67,6 +67,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   bindHeaderEvents();
   bindAccordionEvents();
+  initDecimalInputs();
   bindSidebarEvents();
   bindWhatIfEvents();
   bindStageEvents();
@@ -309,7 +310,9 @@ function bindSidebarEvents() {
     syncWhatIfBar();
   });
   bindSetting('settings-inflation', el => {
-    planData.settings.inflationRate = Math.max(0, Math.min(12, Number(el.value) || 0));
+    const parsed = parseFloat(el.value);
+    if (Number.isNaN(parsed)) return;
+    planData.settings.inflationRate = Math.max(0, Math.min(12, parsed));
     updateReturnBadges();
   });
   document.getElementById('settings-return-mode')?.addEventListener('change', (e) => {
@@ -387,18 +390,18 @@ function bindSidebarEvents() {
     syncWhatIfBar();
   });
   bindPersonField('active-employment-income', 'employmentIncome');
-  bindPersonField('active-wage-growth', 'wageGrowthRate');
+  bindPersonField('active-wage-growth', 'wageGrowthRate', v => { const n = parseFloat(v); return Number.isNaN(n) ? (getActivePersonObj().wageGrowthRate ?? 2) : Math.max(0, Math.min(10, n)); });
 
   bindPersonField('active-rrsp-balance', 'rrspBalance', v => Number(v) || 0, () => updateAssetSummary());
   bindPersonField('active-spousal-rrsp-balance', 'spousalRRSPBalance', v => Number(v) || 0, () => updateAssetSummary());
   bindPersonField('active-rrsp-contribution', 'rrspAnnualContribution');
-  bindPersonField('active-rrsp-return', 'rrspReturnRate', v => Number(v) || 0, () => updateReturnBadges());
+  bindPersonField('active-rrsp-return', 'rrspReturnRate', v => { const n = parseFloat(v); return Number.isNaN(n) ? (getActivePersonObj().rrspReturnRate ?? 6) : Math.max(-2, Math.min(15, n)); }, () => updateReturnBadges());
   bindPersonField('active-use-spouse-age-rrif', 'useSpouseAgeForRRIF');
 
   bindPersonField('active-tfsa-balance', 'tfsaBalance', v => Number(v) || 0, () => updateAssetSummary());
   bindPersonField('active-tfsa-contribution', 'tfsaAnnualContribution');
   bindPersonField('active-tfsa-room', 'tfsaContributionRoom');
-  bindPersonField('active-tfsa-return', 'tfsaReturnRate', v => Number(v) || 0, () => updateReturnBadges());
+  bindPersonField('active-tfsa-return', 'tfsaReturnRate', v => { const n = parseFloat(v); return Number.isNaN(n) ? (getActivePersonObj().tfsaReturnRate ?? 6) : Math.max(-2, Math.min(15, n)); }, () => updateReturnBadges());
 
   bindPersonField('active-nonreg-balance', 'nonRegBalance', v => Number(v) || 0, () => {
     updateACBWarning();
@@ -406,7 +409,7 @@ function bindSidebarEvents() {
   });
   bindPersonField('active-nonreg-acb', 'nonRegACB', v => (v === '' ? 0 : Number(v)), () => updateACBWarning());
   bindPersonField('active-nonreg-contribution', 'nonRegAnnualContribution');
-  bindPersonField('active-nonreg-return', 'nonRegReturnRate', v => Number(v) || 0, () => updateReturnBadges());
+  bindPersonField('active-nonreg-return', 'nonRegReturnRate', v => { const n = parseFloat(v); return Number.isNaN(n) ? (getActivePersonObj().nonRegReturnRate ?? 5) : Math.max(-2, Math.min(15, n)); }, () => updateReturnBadges());
 
   const bindAlloc = (id, allocKey) => {
     const el = document.getElementById(id);
@@ -1768,6 +1771,81 @@ function showToast(msg, type = 'info') {
   el.textContent = msg;
   container.appendChild(el);
   setTimeout(() => el.remove(), 3500);
+}
+
+// ─── Decimal-Friendly Inputs (supports Chinese IME 。/．/， & mobile decimal pad) ───
+function sanitizeDecimalString(raw, allowNeg = false) {
+  // Convert full-width digits and Chinese/full-width decimal punctuation to ASCII
+  let s = String(raw || '')
+    .replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/[。．、，,]/g, '.')
+    .replace(/[－—]/g, '-');
+
+  let out = '';
+  let hasDot = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c >= '0' && c <= '9') {
+      out += c;
+    } else if (c === '.' && !hasDot) {
+      hasDot = true;
+      out += '.';
+    } else if (c === '-' && allowNeg && out.length === 0) {
+      out += '-';
+    }
+  }
+  return out;
+}
+
+function initDecimalInputs() {
+  document.querySelectorAll('input.decimal-input').forEach(el => {
+    const min = el.dataset.min !== undefined ? Number(el.dataset.min) : -Infinity;
+    const max = el.dataset.max !== undefined ? Number(el.dataset.max) : Infinity;
+    const step = Number(el.dataset.step) || 0.1;
+    const allowNeg = min < 0;
+
+    const cleanNow = () => {
+      const cleaned = sanitizeDecimalString(el.value, allowNeg);
+      if (cleaned !== el.value) {
+        const pos = el.selectionStart ?? cleaned.length;
+        const delta = el.value.length - cleaned.length;
+        el.value = cleaned;
+        try { el.setSelectionRange(Math.max(0, pos - delta), Math.max(0, pos - delta)); } catch {}
+      }
+    };
+
+    el.addEventListener('input', (e) => {
+      if (!e.isComposing) cleanNow();
+    });
+
+    el.addEventListener('compositionend', () => {
+      cleanNow();
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    el.addEventListener('blur', () => {
+      cleanNow();
+      const num = parseFloat(el.value);
+      if (Number.isNaN(num)) {
+        el.value = String(Math.max(0, min === -Infinity ? 0 : min));
+      } else {
+        const clamped = Math.max(min, Math.min(max, num));
+        el.value = String(Math.round(clamped * 1000) / 1000);
+      }
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        const cur = parseFloat(el.value) || 0;
+        const next = cur + (e.key === 'ArrowUp' ? step : -step);
+        const clamped = Math.max(min, Math.min(max, Math.round(next * 100) / 100));
+        el.value = String(clamped);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+  });
 }
 
 // ─── Contextual Help Tooltips (?) ─────────────────────────────────────────────

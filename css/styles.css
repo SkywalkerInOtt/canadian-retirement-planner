@@ -90,7 +90,7 @@ body {
   min-height: 100vh;
 }
 
-.mono, td.num, .kpi-value, .slider-val, input[type="number"] {
+.mono, td.num, .kpi-value, .slider-val, input[type="number"], input.decimal-input {
   font-variant-numeric: tabular-nums;
 }
 

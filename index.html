@@ -12,7 +12,7 @@
 
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍁</text></svg>" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
-  <link rel="stylesheet" href="css/styles.css?v=2.11" />
+  <link rel="stylesheet" href="css/styles.css?v=2.12" />
 </head>
 <body>
   <div id="global-tooltip" class="global-tooltip" role="tooltip"></div>
@@ -114,7 +114,7 @@
               <label for="settings-inflation">
                 <span class="label-left"><span data-i18n="inflationLabel">Expected Inflation (%)</span><button type="button" class="info-tip" data-tip="tipInflation" aria-label="Info">?</button></span>
               </label>
-              <input type="number" id="settings-inflation" value="2" min="0" max="8" step="0.25" />
+              <input type="text" inputmode="decimal" autocomplete="off" class="decimal-input" id="settings-inflation" value="2" data-min="0" data-max="12" data-step="0.1" />
             </div>
             <div class="field">
               <label for="settings-return-mode">
@@ -165,7 +165,7 @@
               <label for="active-wage-growth">
                 <span class="label-left"><span data-i18n="wageGrowth">Wage Growth (%)</span><button type="button" class="info-tip" data-tip="tipWageGrowth" aria-label="Info">?</button></span>
               </label>
-              <input type="number" id="active-wage-growth" value="2" min="0" max="10" step="0.5" />
+              <input type="text" inputmode="decimal" autocomplete="off" class="decimal-input" id="active-wage-growth" value="2" data-min="0" data-max="10" data-step="0.5" />
             </div>
           </div>
         </div>
@@ -205,7 +205,7 @@
                 <span class="label-left"><span data-i18n="returnRate">Return (% / yr)</span><button type="button" class="info-tip" data-tip="tipReturnRate" aria-label="Info">?</button></span>
                 <span id="badge-rrsp-return" class="label-hint mono"></span>
               </label>
-              <input type="number" id="active-rrsp-return" value="6" min="-2" max="15" step="0.1" />
+              <input type="text" inputmode="decimal" autocomplete="off" class="decimal-input" id="active-rrsp-return" value="6" data-min="-2" data-max="15" data-step="0.1" />
             </div>
           </div>
           <label class="check-row" id="rrif-spouse-age-wrap">
@@ -241,7 +241,7 @@
                 <span class="label-left"><span data-i18n="returnRate">Return (% / yr)</span><button type="button" class="info-tip" data-tip="tipReturnRate" aria-label="Info">?</button></span>
                 <span id="badge-tfsa-return" class="label-hint mono"></span>
               </label>
-              <input type="number" id="active-tfsa-return" value="6" min="-2" max="15" step="0.1" />
+              <input type="text" inputmode="decimal" autocomplete="off" class="decimal-input" id="active-tfsa-return" value="6" data-min="-2" data-max="15" data-step="0.1" />
             </div>
           </div>
 
@@ -276,7 +276,7 @@
                 <span class="label-left"><span data-i18n="returnRate">Return (% / yr)</span><button type="button" class="info-tip" data-tip="tipReturnRate" aria-label="Info">?</button></span>
                 <span id="badge-nonreg-return" class="label-hint mono"></span>
               </label>
-              <input type="number" id="active-nonreg-return" value="5" min="-2" max="15" step="0.1" />
+              <input type="text" inputmode="decimal" autocomplete="off" class="decimal-input" id="active-nonreg-return" value="5" data-min="-2" data-max="15" data-step="0.1" />
             </div>
           </div>
 
@@ -418,11 +418,11 @@
           <div id="rental-rates-wrap" class="field-row hidden">
             <div class="field">
               <label for="settings-rent-increase" data-i18n="rentGrowth">Rent Growth (%)</label>
-              <input type="number" id="settings-rent-increase" value="2" min="0" max="10" step="0.5" />
+              <input type="text" inputmode="decimal" autocomplete="off" class="decimal-input" id="settings-rent-increase" value="2" data-min="0" data-max="10" data-step="0.5" />
             </div>
             <div class="field">
               <label for="settings-property-appreciation" data-i18n="appreciation">Appreciation (%)</label>
-              <input type="number" id="settings-property-appreciation" value="3" min="0" max="10" step="0.5" />
+              <input type="text" inputmode="decimal" autocomplete="off" class="decimal-input" id="settings-property-appreciation" value="3" data-min="0" data-max="10" data-step="0.5" />
             </div>
           </div>
         </div>
@@ -621,6 +621,6 @@
     <div id="drawer-body" class="drawer-body"></div>
   </aside>
 
-  <script type="module" src="js/app.js?v=2.11"></script>
+  <script type="module" src="js/app.js?v=2.12"></script>
 </body>
 </html>
